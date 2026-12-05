@@ -134,10 +134,16 @@ if (mode === "openclaw") {
   // Exec approvals: pop-amma can run df (and only df) without prompts.
   const approvalsPath = "/home/node/.openclaw/exec-approvals.json";
   const approvals = readJson(approvalsPath);
+  // OpenClaw 2026.12.2 requires version: 1 in the legacy approvals
+  // file (ExecApprovalsFileSchema); without it the gateway's state
+  // migration refuses to start.
+  approvals.version = 1;
   approvals.agents = {
     ...(approvals.agents || {}),
     "pop-amma": {
       ...((approvals.agents || {})["pop-amma"] || {}),
+      security: "allowlist",
+      ask: "off",
       allowlist: [{ pattern: "df *" }, { pattern: "df" }],
     },
   };

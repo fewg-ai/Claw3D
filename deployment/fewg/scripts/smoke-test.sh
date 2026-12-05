@@ -16,7 +16,13 @@ set -a
 . "$DEPLOY_DIR/.env"
 set +a
 
-# 1. All containers healthy.
+# 1. All containers healthy (allow up to 3 minutes to settle; a
+# container in a restart loop still fails the check).
+deadline=$((SECONDS + 180))
+while "${COMPOSE[@]}" ps --format '{{.Name}} {{.Health}}' | grep -qv ' healthy$'; do
+  if [ "$SECONDS" -ge "$deadline" ]; then break; fi
+  sleep 10
+done
 if "${COMPOSE[@]}" ps --format '{{.Name}} {{.Health}}' | grep -qv ' healthy$'; then
   fail "not all containers are healthy"
   "${COMPOSE[@]}" ps

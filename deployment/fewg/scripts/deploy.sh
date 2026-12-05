@@ -81,7 +81,10 @@ log "Google OAuth credentials loaded from VM secret file"
 
 # Email allowlist lives outside Git (production environment secret).
 printf '%s\n' "$FEWG_ALLOWED_EMAILS" | tr ',' '\n' | tr '[:upper:]' '[:lower:]' | sed 's/^ *//;s/ *$//' | grep -v '^$' | sort -u >"$DEPLOY_DIR/secrets/authenticated-emails.txt"
-chmod 600 "$DEPLOY_DIR/secrets/authenticated-emails.txt"
+# oauth2-proxy runs as a non-root user that is not the file owner, so
+# the allowlist (email addresses only, no credentials) must be
+# world-readable or the proxy crash-loops on startup.
+chmod 644 "$DEPLOY_DIR/secrets/authenticated-emails.txt"
 [ -s "$DEPLOY_DIR/secrets/authenticated-emails.txt" ] || fail "email allowlist is empty after parsing FEWG_ALLOWED_EMAILS"
 log "email allowlist written ($(wc -l <"$DEPLOY_DIR/secrets/authenticated-emails.txt") accounts)"
 
