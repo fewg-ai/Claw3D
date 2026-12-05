@@ -30,7 +30,7 @@ docker run --rm \
 tar -czf "$OUT.env.tgz" -C "$DEPLOY_DIR" .env history.log 2>/dev/null || true
 chmod 600 "$OUT" "$OUT.env.tgz" 2>/dev/null || true
 
-ls -1t "$DEPLOY_DIR/backups"/fewg-claw3d-*.tar.gz 2>/dev/null | tail -n +8 | while read -r old; do
+find "$DEPLOY_DIR/backups" -maxdepth 1 -name 'fewg-claw3d-*.tar.gz' -printf '%T@ %p\n' 2>/dev/null | sort -rn | tail -n +8 | cut -d' ' -f2- | while read -r old; do
   rm -f "$old" "$old.env.tgz"
 done
 

@@ -12,7 +12,7 @@ pass() { printf 'PASS: %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; FAILURES=$((FAILURES + 1)); }
 
 set -a
-# shellcheck disable=SC1091
+# shellcheck disable=SC1090,SC1091
 . "$DEPLOY_DIR/.env"
 set +a
 
@@ -26,9 +26,9 @@ fi
 
 # 2. Internal Studio health with and without the access cookie.
 code="$("${COMPOSE[@]}" exec -T fewg-claw3d node -e "fetch('http://127.0.0.1:3000/api/health',{headers:{Cookie:'studio_access='+process.env.STUDIO_ACCESS_TOKEN}}).then(r=>console.log(r.status)).catch(()=>console.log(0))")"
-[ "$code" = "200" ] && pass "Studio /api/health returns 200 with access cookie" || fail "Studio /api/health with cookie returned $code"
+if [ "$code" = "200" ]; then pass "Studio /api/health returns 200 with access cookie"; else fail "Studio /api/health with cookie returned $code"; fi
 code="$("${COMPOSE[@]}" exec -T fewg-claw3d node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>console.log(r.status)).catch(()=>console.log(0))")"
-[ "$code" = "401" ] && pass "Studio /api/health returns 401 without access cookie" || fail "Studio /api/health without cookie returned $code (expected 401)"
+if [ "$code" = "401" ]; then pass "Studio /api/health returns 401 without access cookie"; else fail "Studio /api/health without cookie returned $code (expected 401)"; fi
 
 # 3. Gateway WebSocket through the Studio proxy (browser-equivalent path).
 if "${COMPOSE[@]}" exec -T fewg-claw3d node /fewg-scripts/ws-probe.mjs 2>/dev/null ||
@@ -62,11 +62,11 @@ case "$code" in
   *) fail "unauthenticated /api/health returned $code (expected redirect/401)" ;;
 esac
 code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/api/gateway/ws" || echo 000)"
-[ "$code" != "101" ] && pass "unauthenticated WebSocket upgrade is blocked ($code)" || fail "unauthenticated WebSocket upgrade succeeded (101)"
+if [ "$code" != "101" ]; then pass "unauthenticated WebSocket upgrade is blocked ($code)"; else fail "unauthenticated WebSocket upgrade succeeded (101)"; fi
 
 # 6. Only the reverse proxy publishes host ports.
 published="$(docker ps --format '{{.Names}} {{.Ports}}' | grep -v '^fewg-reverse-proxy' | grep -E '0\.0\.0\.0:|:::' || true)"
-[ -z "$published" ] && pass "no internal service ports are published" || fail "unexpected published ports: $published"
+if [ -z "$published" ]; then pass "no internal service ports are published"; else fail "unexpected published ports: $published"; fi
 
 # 7. Idle token policy is in the live gateway config.
 if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "\"every\": \"0m\"" /home/node/.openclaw/openclaw.json && grep -q "\"profile\": \"minimal\"" /home/node/.openclaw/openclaw.json'; then

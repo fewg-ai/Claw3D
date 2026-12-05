@@ -87,7 +87,7 @@ log "email allowlist written ($(wc -l <"$DEPLOY_DIR/secrets/authenticated-emails
 
 # --- 4. Validate, pull, seed, start ---------------------------------------
 set -a
-# shellcheck disable=SC1091
+# shellcheck disable=SC1090,SC1091
 . "$ENV_FILE"
 set +a
 
