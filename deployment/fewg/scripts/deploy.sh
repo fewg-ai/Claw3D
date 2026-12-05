@@ -67,14 +67,27 @@ GOOGLE_ENV="$DEPLOY_DIR/secrets/google-oauth.env"
 [ -f "$GOOGLE_ENV" ] || fail "missing $GOOGLE_ENV — create the FEWG Google OAuth client and place OAUTH2_PROXY_CLIENT_ID / OAUTH2_PROXY_CLIENT_SECRET there (mode 600), then re-run"
 grep -q '^OAUTH2_PROXY_CLIENT_ID=' "$GOOGLE_ENV" || fail "$GOOGLE_ENV has no OAUTH2_PROXY_CLIENT_ID"
 grep -q '^OAUTH2_PROXY_CLIENT_SECRET=' "$GOOGLE_ENV" || fail "$GOOGLE_ENV has no OAUTH2_PROXY_CLIENT_SECRET"
+# Merge with a data-safe rewrite, never sed replacement: a secret
+# containing & or | would be mangled by sed's replacement rules
+# (this corrupted the client secret once; sessions masked it until
+# refresh). Validate shape before writing so a bad secret file
+# fails the deploy instead of breaking sign-in later.
 for key in OAUTH2_PROXY_CLIENT_ID OAUTH2_PROXY_CLIENT_SECRET; do
   value="$(grep "^${key}=" "$GOOGLE_ENV" | head -n1 | cut -d= -f2-)"
   [ -n "$value" ] || fail "$key is empty in $GOOGLE_ENV"
-  if grep -q "^${key}=" "$ENV_FILE"; then
-    sed -i "s|^${key}=.*|${key}=${value}|" "$ENV_FILE"
-  else
-    printf '%s=%s\n' "$key" "$value" >>"$ENV_FILE"
-  fi
+  case "$key" in
+    OAUTH2_PROXY_CLIENT_SECRET)
+      case "$value" in
+        GOCSPX-????????????????????????????) ;;
+        *) fail "$key in $GOOGLE_ENV does not look like a Google client secret (expected GOCSPX- prefix, 35 chars); refusing to deploy a corrupted secret" ;;
+      esac
+      ;;
+  esac
+  tmp_env="$(mktemp)"
+  grep -v "^${key}=" "$ENV_FILE" >"$tmp_env" || true
+  printf '%s=%s\n' "$key" "$value" >>"$tmp_env"
+  cat "$tmp_env" >"$ENV_FILE"
+  rm -f "$tmp_env"
 done
 chmod 600 "$ENV_FILE"
 log "Google OAuth credentials loaded from VM secret file"
