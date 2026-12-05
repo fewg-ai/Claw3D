@@ -125,6 +125,7 @@ for vol in fewg-claw3d-caddy-data fewg-claw3d-caddy-config; do
 done
 "${COMPOSE[@]}" run --rm --no-deps \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
+  -v "$DEPLOY_DIR/agents:/fewg-agents:ro" \
   --entrypoint node fewg-openclaw /fewg-scripts/seed-config.mjs openclaw
 "${COMPOSE[@]}" run --rm --no-deps \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
