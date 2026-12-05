@@ -39,3 +39,16 @@ Edit `deployment/fewg/scripts/seed-config.mjs` (cron expression) or
 `deployment/fewg/agents/pop-amma/AGENTS.md` (report format/thresholds),
 merge to `main`, and redeploy. Seeding converges the cron job and
 workspace files on every deploy.
+
+## pop-amma's human face photo
+
+pop-amma's avatar can carry a human face photo. The rendering support
+ships in the image via `deployment/fewg/patches/human-face-avatar.patch`
+(2D portrait + 3D head-front texture; hair/hat/glasses/eye/mouth
+overlays hide while a photo is set). The photo itself is **VM-only and
+never committed to Git** (the fork is public): a square face crop lives
+at `/opt/fewg/claw3d/secrets/pop-amma-face.jpg`, and every deploy runs
+`scripts/set-agent-face.mjs` to store it as her avatar `faceImage` in
+Studio settings. To change the photo, replace that VM file and
+redeploy; to remove it, delete the VM file and use "Remove face photo"
+in her avatar editor.

@@ -168,6 +168,20 @@ prep_volume fewg-claw3d-caddy-config 0:0 755 "/mnt"
   --entrypoint node fewg-claw3d /fewg-scripts/seed-config.mjs claw3d
 log "gateway and studio configuration seeded"
 
+# Apply VM-only agent face photos (never in Git; the fork is public).
+# Drop a square face crop at secrets/<agent-id>-face.jpg on the VM and
+# the next deploy stores it as the agent's avatar faceImage.
+for face_file in "$DEPLOY_DIR"/secrets/*-face.jpg; do
+  [ -f "$face_file" ] || continue
+  face_agent="$(basename "$face_file" -face.jpg)"
+  "${COMPOSE[@]}" run --rm --no-deps \
+    -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
+    -v "$DEPLOY_DIR/secrets:/fewg-secrets:ro" \
+    --entrypoint node fewg-claw3d /fewg-scripts/set-agent-face.mjs \
+    "$face_agent" "/fewg-secrets/$(basename "$face_file")"
+  log "face photo applied for agent $face_agent"
+done
+
 "${COMPOSE[@]}" up -d --remove-orphans
 log "containers started"
 
