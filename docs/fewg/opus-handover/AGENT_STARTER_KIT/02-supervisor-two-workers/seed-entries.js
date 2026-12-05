@@ -1,6 +1,8 @@
 // FEWG seed-config.mjs style entries. Each worker gets its own
 // workspace and agentDir; do not share one workspace between agents
 // unless the task explicitly requires shared files.
+// Paste the entries below under config.agents.entries.
+export const agentEntries = {
 "supervisor": {
   name: "supervisor",
   workspace: "/home/node/.openclaw/workspace-supervisor",
@@ -35,3 +37,4 @@
   },
   tools: { alsoAllow: ["session_status"] }
 }
+};
