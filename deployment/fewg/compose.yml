@@ -92,8 +92,11 @@ services:
     mem_limit: 128m
     cpus: 0.25
     logging: *default-logging
+    # The oauth2-proxy image is distroless (no wget/shell); probe the
+    # binary itself. Real serving health is asserted externally by
+    # smoke-test.sh via https://fewg.publicvm.com/oauth2/ping.
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4180/ping"]
+      test: ["CMD", "/bin/oauth2-proxy", "--version"]
       interval: 30s
       timeout: 5s
       retries: 3

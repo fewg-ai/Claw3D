@@ -2,7 +2,10 @@
 // browser does (Studio cookie, no gateway token in the connect frame —
 // the proxy injects it server-side) and expects a successful OpenClaw
 // connect response. Runs inside the fewg-claw3d container (has `ws`).
-import WebSocket from "ws";
+// The probe file lives outside /app (mounted at /fewg-scripts), so a
+// bare "ws" import cannot resolve; load it from the app's bundle.
+import { createRequire } from "node:module";
+const WebSocket = createRequire("/app/package.json")("ws");
 
 const studioToken = process.env.STUDIO_ACCESS_TOKEN || "";
 const url = process.env.PROBE_WS_URL || "ws://fewg-claw3d:3000/api/gateway/ws";

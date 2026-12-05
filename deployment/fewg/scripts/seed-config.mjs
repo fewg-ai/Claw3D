@@ -107,6 +107,16 @@ if (mode === "openclaw") {
   const popAmmaWorkspace = "/home/node/.openclaw/workspace-pop-amma";
   config.agents.entries = {
     ...(config.agents.entries || {}),
+    // Default office agent on the flagship model; pop-amma is the
+    // housekeeping specialist on the low-cost utility model.
+    main: {
+      ...((config.agents.entries || {}).main || {}),
+      name: "main",
+      workspace: "/home/node/.openclaw/workspace",
+      agentDir: "/home/node/.openclaw/agents/main/agent",
+      identity: { name: "main", theme: "FEWG assistant" },
+      model: { primary: "openai/gpt-6-astra" },
+    },
     "pop-amma": {
       ...((config.agents.entries || {})["pop-amma"] || {}),
       name: "pop-amma",
@@ -134,10 +144,16 @@ if (mode === "openclaw") {
   // Exec approvals: pop-amma can run df (and only df) without prompts.
   const approvalsPath = "/home/node/.openclaw/exec-approvals.json";
   const approvals = readJson(approvalsPath);
+  // OpenClaw 2026.12.2 requires version: 1 in the legacy approvals
+  // file (ExecApprovalsFileSchema); without it the gateway's state
+  // migration refuses to start.
+  approvals.version = 1;
   approvals.agents = {
     ...(approvals.agents || {}),
     "pop-amma": {
       ...((approvals.agents || {})["pop-amma"] || {}),
+      security: "allowlist",
+      ask: "off",
       allowlist: [{ pattern: "df *" }, { pattern: "df" }],
     },
   };
@@ -161,11 +177,17 @@ if (mode === "openclaw") {
   const cron = readJson(cronPath);
   const jobs = Array.isArray(cron.jobs) ? cron.jobs : [];
   const jobId = "pop-amma-daily-disk-check";
+  const nowMs = Date.now();
   const dailyJob = {
     id: jobId,
     name: "pop-amma daily disk check",
     enabled: true,
     agentId: "pop-amma",
+    // CronJobSchema requires these; without them the gateway's
+    // legacy cron migration silently drops the job.
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+    state: {},
     schedule: { kind: "cron", expr: "0 9 * * *", tz: "Asia/Kolkata" },
     sessionTarget: "isolated",
     wakeMode: "now",

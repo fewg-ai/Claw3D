@@ -30,6 +30,13 @@ fewg.publicvm.com {
 		forward_auth fewg-oauth2-proxy:4180 {
 			uri /oauth2/auth
 			copy_headers X-Auth-Request-User X-Auth-Request-Email
+
+			# Browsers get sent to the Google sign-in flow instead of a
+			# bare 401; API/WebSocket callers simply fail the handshake.
+			@unauthenticated status 401
+			handle_response @unauthenticated {
+				redir * /oauth2/sign_in?rd={http.request.uri}
+			}
 		}
 
 		reverse_proxy fewg-claw3d:3000 {
