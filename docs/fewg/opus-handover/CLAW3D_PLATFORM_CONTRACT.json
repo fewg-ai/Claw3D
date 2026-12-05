@@ -1,0 +1,400 @@
+{
+  "agentRegistration": {
+    "durableMechanism": "FEWG GitOps seed in deployment/fewg/scripts/seed-config.mjs + deploy",
+    "dynamicWithoutRestart": "DOCUMENTED_BUT_NOT_TESTED",
+    "runtimeMechanism": "config.get -> agents.create {name, workspace} -> agents.files.set -> config.set/config.patch with baseHash",
+    "starterScript": "AGENT_STARTER_KIT/09-registration-deployment/register_agent.py",
+    "supportedFiles": [
+      "AGENTS.md",
+      "SOUL.md",
+      "IDENTITY.md",
+      "USER.md",
+      "MEMORY.md"
+    ],
+    "unsupportedFiles": [
+      "TOOLS.md",
+      "HEARTBEAT.md"
+    ]
+  },
+  "agents": [
+    {
+      "classification": "VERIFIED",
+      "id": "main",
+      "model": "openai/gpt-6-astra",
+      "workspace": "/home/node/.openclaw/workspace"
+    },
+    {
+      "classification": "VERIFIED",
+      "company": "Fewg",
+      "fallbacks": [
+        "openai/gpt-5-mini",
+        "openai/gpt-6-astra"
+      ],
+      "id": "pop-amma",
+      "model": "openai/gpt-6-luna",
+      "role": "Housekeeping Caretaker",
+      "workspace": "/home/node/.openclaw/workspace-pop-amma"
+    },
+    {
+      "classification": "VERIFIED",
+      "id": "skill-installer-1796475360899",
+      "model": "openai/gpt-6-astra",
+      "note": "operator-created; origin/purpose not verified",
+      "workspace": "/home/node/.openclaw/workspace-pop-amma"
+    }
+  ],
+  "blockers": [
+    "PR #14 deploy final verification",
+    "Lobster install approval",
+    "A2A enablement approval",
+    "isolated zero-token gateway proof approval",
+    "SSH hardening decision",
+    "old Google secret deletion",
+    "Prabhu/Gopi sign-in proof",
+    "non-allowlisted rejection test",
+    "off-VM backup decision"
+  ],
+  "cicd": {
+    "deployConcurrency": "fewg-prod-deploy",
+    "environment": "production",
+    "imagePattern": "ghcr.io/fewg-ai/claw3d:<commit-sha>",
+    "requiredChecks": [
+      "Validate deployment config",
+      "Build and scan image"
+    ],
+    "runnerGroup": "fewg-prod",
+    "runnerLabels": [
+      "self-hosted",
+      "linux",
+      "x64",
+      "fewg-prod"
+    ],
+    "untrustedPrOnProdRunner": false
+  },
+  "contractVersion": 1,
+  "dhan": {
+    "accountLimits": "BLOCKED_BY_OWNER_APPROVAL",
+    "existingFewgConnections": "VERIFIED none found",
+    "recommendedService": "fewg-market-data"
+  },
+  "gateway": {
+    "authMode": "trusted-proxy",
+    "forbiddenEnv": [
+      "OPENCLAW_GATEWAY_TOKEN on gateway service with password fallback"
+    ],
+    "reloadModeDefault": "hybrid",
+    "toolsProfile": "minimal",
+    "trustedProxies": [
+      "172.18.0.0/16"
+    ],
+    "userHeader": "x-auth-request-email"
+  },
+  "generatedAt": "2026-12-05T19:30:00+05:30",
+  "models": {
+    "available": [
+      "openai/gpt-6-astra",
+      "openai/gpt-6-luna",
+      "openai/gpt-5-mini"
+    ],
+    "default": "openai/gpt-6-astra",
+    "hardBudgets": "UNSUPPORTED",
+    "providersEnabled": [
+      "openai",
+      "codex"
+    ],
+    "usageEvidence20261205": {
+      "cacheRead": 52224,
+      "input": 59866,
+      "output": 496,
+      "totalTokens": 112586
+    }
+  },
+  "network": {
+    "gatewayUrl": "ws://fewg-openclaw:18789",
+    "internalPorts": [
+      3000,
+      4180,
+      18789
+    ],
+    "name": "fewg-claw3d-network",
+    "publicPorts": [
+      80,
+      443,
+      "443/udp"
+    ],
+    "subnet": "172.18.0.0/16"
+  },
+  "paths": {
+    "agentDirPattern": "/home/node/.openclaw/agents/<agentId>/agent",
+    "caddyfile": "/opt/fewg/claw3d/reverse-proxy/Caddyfile",
+    "compose": "/opt/fewg/claw3d/compose.yml",
+    "deployDir": "/opt/fewg/claw3d",
+    "mainWorkspace": "/home/node/.openclaw/workspace",
+    "managedSkills": "/home/node/.openclaw/skills",
+    "openclawConfig": "/home/node/.openclaw/openclaw.json",
+    "openclawStateDb": "/home/node/.openclaw/state/openclaw.sqlite",
+    "perAgentDbPattern": "/home/node/.openclaw/agents/<agentId>/agent/openclaw-agent.sqlite",
+    "popAmmaWorkspace": "/home/node/.openclaw/workspace-pop-amma",
+    "studioSettings": "/data/openclaw/claw3d/settings.json",
+    "workspacePattern": "/home/node/.openclaw/workspace-<agentId>"
+  },
+  "platform": {
+    "company": "Fewg",
+    "name": "FEWG Claw3D",
+    "officeTitle": "Fewg Headquarters",
+    "url": "https://fewg.publicvm.com"
+  },
+  "repositories": {
+    "deployedClaw3dImageAtInventory": "ghcr.io/fewg-ai/claw3d:e833f53d5606a8f55ed643230c8fd0af74bc515e",
+    "infra": "fewg-ai/infra",
+    "mainAtGeneration": "e9eae47c5132f1830ce22668f75e2875e5a454b1",
+    "platform": "fewg-ai/Claw3D",
+    "upstream": "iamlukethedev/Claw3D",
+    "upstreamSha": "51337f7f250459af61a7cf92b7b0015d59faed5c"
+  },
+  "resources": {
+    "backups": {
+      "location": "/opt/fewg/claw3d/backups",
+      "offVmCopy": false,
+      "retention": "newest 7",
+      "sizeMB": 729
+    },
+    "currentLimits": {
+      "cpu": 3.25,
+      "ramGiB": 3.375
+    },
+    "dockerImages": {
+      "active": 4,
+      "reclaimableGB": 20.61,
+      "sizeGB": 26.15,
+      "total": 15
+    },
+    "projectedTotals": {
+      "cpu": 4.75,
+      "ramGiB": 4.875
+    },
+    "strikePickersAddition": {
+      "cpu": 1.5,
+      "ramGiB": 1.5
+    }
+  },
+  "runtime": {
+    "containers": [
+      {
+        "image": "ghcr.io/fewg-ai/claw3d:<sha>",
+        "limits": {
+          "cpu": 1.0,
+          "memory": "1GiB"
+        },
+        "name": "fewg-claw3d",
+        "port": 3000
+      },
+      {
+        "image": "ghcr.io/openclaw/openclaw:2026.12.2",
+        "limits": {
+          "cpu": 1.5,
+          "memory": "2GiB"
+        },
+        "name": "fewg-openclaw",
+        "port": 18789
+      },
+      {
+        "image": "caddy:2.11.2-alpine",
+        "limits": {
+          "cpu": 0.5,
+          "memory": "256MiB"
+        },
+        "name": "fewg-reverse-proxy",
+        "publicPorts": [
+          80,
+          443,
+          "443/udp"
+        ]
+      },
+      {
+        "image": "quay.io/oauth2-proxy/oauth2-proxy:v7.13.0",
+        "limits": {
+          "cpu": 0.25,
+          "memory": "128MiB"
+        },
+        "name": "fewg-oauth2-proxy",
+        "port": 4180
+      }
+    ],
+    "vm": {
+      "cpu": 6,
+      "diskGiB": 146,
+      "hostname": "fewg.publicvm.com",
+      "os": "Ubuntu 26.04 LTS",
+      "publicIp": "109.122.43.137",
+      "ramGiB": 15,
+      "swapBytes": 0
+    }
+  },
+  "scheduler": {
+    "enabledJobs": [
+      {
+        "id": "b2cb7b60-56c1-43fd-b4e6-51ed902463db",
+        "name": "pop-amma daily disk check",
+        "payloadKind": "agentTurn",
+        "schedule": "0 9 * * *",
+        "tz": "Asia/Kolkata"
+      }
+    ],
+    "notZeroToken": [
+      "agentTurn",
+      "systemEvent"
+    ],
+    "payloadKinds": [
+      "systemEvent",
+      "agentTurn",
+      "command",
+      "script"
+    ],
+    "store": "/home/node/.openclaw/state/openclaw.sqlite",
+    "zeroTokenPayloads": [
+      "command",
+      "script when deterministic",
+      "trigger fire:false"
+    ]
+  },
+  "security": {
+    "constraints": [
+      "no privileged containers",
+      "no Docker socket in app containers",
+      "cap_drop ALL",
+      "no-new-privileges:true",
+      "only Caddy publishes public ports",
+      "secrets never in Git/chat/prompts"
+    ],
+    "credentialNames": [
+      {
+        "location": "GitHub production environment",
+        "name": "FEWG_ALLOWED_EMAILS"
+      },
+      {
+        "location": "VM secrets/google-oauth.env merged into .env",
+        "name": "OAUTH2_PROXY_CLIENT_ID"
+      },
+      {
+        "location": "VM secret file only",
+        "name": "OAUTH2_PROXY_CLIENT_SECRET"
+      },
+      {
+        "location": "VM .env",
+        "name": "OAUTH2_PROXY_COOKIE_SECRET"
+      },
+      {
+        "location": "VM .env",
+        "name": "STUDIO_ACCESS_TOKEN"
+      },
+      {
+        "location": "VM .env / gateway fallback",
+        "name": "OPENCLAW_GATEWAY_PASSWORD"
+      }
+    ],
+    "googleAllowlistAccounts": [
+      "virtualsanjai@gmail.com",
+      "nvksathriyan@gmail.com",
+      "prabhus.8990@gmail.com",
+      "gopimuthukumar@gmail.com"
+    ]
+  },
+  "skills": {
+    "discoveryPrecedence": [
+      "<workspace>/skills",
+      "<workspace>/.agents/skills",
+      "~/.agents/skills",
+      "<state-dir>/skills",
+      "agent workshop skills",
+      "bundled/custodian",
+      "skills.load.extraDirs + plugin skills"
+    ],
+    "format": "directory with SKILL.md YAML frontmatter + Markdown body",
+    "liveCheck": {
+      "agent": "pop-amma",
+      "eligible": 18,
+      "missingRequirements": 36,
+      "total": 54
+    },
+    "requiredFrontmatter": [
+      "name",
+      "description"
+    ]
+  },
+  "tools": {
+    "a2a": {
+      "classification": "BLOCKED_BY_OWNER_APPROVAL",
+      "status": "disabled"
+    },
+    "execApprovalsPopAmma": [
+      "df",
+      "df *"
+    ],
+    "lobster": {
+      "classification": "BLOCKED_BY_OWNER_APPROVAL",
+      "status": "not_installed"
+    },
+    "mcpConfiguredServers": {},
+    "permissionModes": [
+      "read-only",
+      "guarded",
+      "workspace",
+      "full"
+    ],
+    "profiles": [
+      "minimal",
+      "coding",
+      "messaging",
+      "full"
+    ],
+    "subagentTools": [
+      "sessions_spawn",
+      "sessions_yield",
+      "subagents"
+    ],
+    "subagentsCurrentlyGrantedToPopAmma": false
+  },
+  "unsupported": [
+    "hard native token budgets",
+    "native Parquet store",
+    "cron systemEvent as zero-token",
+    "Lobster today",
+    "A2A today",
+    "generic inbound webhook receiver",
+    "off-VM backup copy today"
+  ],
+  "versions": {
+    "caddy": "2.11.2-alpine",
+    "claw3d": "0.1.4",
+    "docker": "29.10.1",
+    "dockerCompose": "v5.8.1",
+    "nodeClaw3d": "v20.20.2",
+    "nodeOpenclaw": "v24.22.1",
+    "oauth2Proxy": "v7.13.0",
+    "openclaw": "2026.12.2 (8c9b2cb)",
+    "pythonOpenclaw": "3.13.5"
+  },
+  "volumes": [
+    {
+      "containerPath": "/data",
+      "name": "fewg-claw3d-claw3d-data"
+    },
+    {
+      "containerPath": "/home/node/.openclaw",
+      "name": "fewg-claw3d-openclaw-config"
+    },
+    {
+      "containerPath": "/home/node/.openclaw/workspace",
+      "name": "fewg-claw3d-openclaw-workspace"
+    },
+    {
+      "containerPath": "/data",
+      "name": "fewg-claw3d-caddy-data"
+    },
+    {
+      "containerPath": "/config",
+      "name": "fewg-claw3d-caddy-config"
+    }
+  ]
+}

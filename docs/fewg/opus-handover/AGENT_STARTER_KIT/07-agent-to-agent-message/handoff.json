@@ -1,0 +1,1 @@
+{"acceptanceCriteria":"JSON includes status, evidence, and confidence.","context":"Use only the provided source list.","deliverables":["verdict.json"],"idempotencyKey":"handoff-2026-12-05-001","sourceAgentId":"supervisor","sourceLabel":"supervisor","targetAgentId":"worker-a","task":"Check the attached source list and return a verdict."}

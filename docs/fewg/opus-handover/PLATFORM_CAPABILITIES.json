@@ -1,0 +1,261 @@
+{
+  "blockers": [
+    "PR #14 deploy final verification",
+    "Lobster install approval",
+    "A2A enablement approval",
+    "isolated zero-token gateway proof approval",
+    "SSH hardening decision",
+    "old Google secret deletion",
+    "Prabhu/Gopi sign-in proof",
+    "non-allowlisted rejection test",
+    "off-VM backup decision"
+  ],
+  "capabilities": [
+    {
+      "classification": "VERIFIED",
+      "evidence": "agents list --json shows main, pop-amma, skill-installer-1796475360899",
+      "id": "multi_agent_roster",
+      "name": "Multiple agents on one OpenClaw gateway"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "OpenClaw hot-reload docs: hybrid mode waits for runtime application; no create performed in read-only discovery",
+      "id": "dynamic_agent_registration",
+      "name": "Dynamic agents.create/update/delete without gateway restart"
+    },
+    {
+      "classification": "VERIFIED",
+      "evidence": "deployment/fewg/scripts/seed-config.mjs and pop-amma/main seed",
+      "id": "gitops_agent_registration",
+      "name": "Durable FEWG agent registration via seed/deploy"
+    },
+    {
+      "classification": "VERIFIED",
+      "evidence": "main openai/gpt-6-astra; pop-amma openai/gpt-6-luna with fallbacks",
+      "id": "per_agent_model",
+      "name": "Per-agent model selection"
+    },
+    {
+      "classification": "VERIFIED",
+      "evidence": "skills check --agent pop-amma: 54 total, 18 eligible; agents.entries.*.skills replaces baseline",
+      "id": "per_agent_skills",
+      "name": "Per-agent skill allowlists"
+    },
+    {
+      "classification": "VERIFIED",
+      "evidence": "skills check missingRequirements=36; SKILL.md frontmatter and metadata.openclaw requires fields",
+      "id": "skills_discovery",
+      "name": "Skill discovery and gating"
+    },
+    {
+      "classification": "VERIFIED",
+      "evidence": "pop-amma daily disk check 0 9 * * * Asia/Kolkata; run usage recorded",
+      "id": "cron_agent_turn",
+      "name": "Cron agentTurn scheduling"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "cron add --help exposes --command/--command-argv; payload docs say no model call; not executed on prod",
+      "id": "cron_command_payload",
+      "name": "Cron command payload zero-token execution"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "cron add --help exposes --script; payload docs say no conversational agent turn",
+      "id": "cron_script_payload",
+      "name": "Cron script payload headless execution"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "schedules docs: fire:false produces no model turn or visible update",
+      "id": "cron_trigger_gate",
+      "name": "Condition trigger fire:false skips payload/model"
+    },
+    {
+      "classification": "UNSUPPORTED",
+      "evidence": "System event is an ordinary turn in owning agent main session",
+      "id": "cron_system_event_zero_token",
+      "name": "Cron systemEvent as zero-token execution"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "Subagent docs; FEWG minimal profile does not grant spawn tools to pop-amma",
+      "id": "subagents",
+      "name": "sessions_spawn/sessions_yield/subagents"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "sessions_send requires message text; notify/steer/followup modes documented",
+      "id": "sessions_send",
+      "name": "Internal session messaging"
+    },
+    {
+      "classification": "BLOCKED_BY_OWNER_APPROVAL",
+      "evidence": "a2a plugin disabled; config, peer secrets, restart required",
+      "id": "external_a2a",
+      "name": "External A2A JSON-RPC channel"
+    },
+    {
+      "classification": "REQUIRES_CUSTOM_IMPLEMENTATION",
+      "evidence": "sessions_send JSON is embedded text, not schema-validated transport",
+      "id": "strict_structured_a2a",
+      "name": "Strict schema-enforced zero-token internal A2A"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "openclaw mcp CLI/docs; FEWG mcp list --json returned {}",
+      "id": "mcp_platform",
+      "name": "MCP server configuration and tool filtering"
+    },
+    {
+      "classification": "BLOCKED_BY_OWNER_APPROVAL",
+      "evidence": "plugins inspect lobster: Plugin not found; install and allowlist required",
+      "id": "lobster",
+      "name": "Lobster workflows"
+    },
+    {
+      "classification": "VERIFIED",
+      "evidence": "pop-amma approvals allow df/df *, ask on-miss; non-df blocked",
+      "id": "exec_approvals",
+      "name": "Per-agent exec approvals"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "sandbox explain pop-amma mode off; no sandbox runtimes",
+      "id": "sandbox",
+      "name": "Docker sandbox for agents"
+    },
+    {
+      "classification": "VERIFIED",
+      "evidence": "sessions token fields; gateway usage-cost 2026-12-05 totalTokens 112586",
+      "id": "token_usage_reporting",
+      "name": "Token and usage reporting"
+    },
+    {
+      "classification": "UNSUPPORTED",
+      "evidence": "No enforceable native budget config key found; custom enforcement required",
+      "id": "hard_budgets",
+      "name": "Hard per-agent/per-department token budgets"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "memory-core enabled; memory status requires offline exclusive ownership while gateway running",
+      "id": "memory_search_live",
+      "name": "Live semantic memory search status"
+    },
+    {
+      "classification": "UNSUPPORTED",
+      "evidence": "SQLite is runtime store; Parquet only file-type detection",
+      "id": "parquet_native",
+      "name": "Native Parquet store/export"
+    },
+    {
+      "classification": "REQUIRES_CUSTOM_IMPLEMENTATION",
+      "evidence": "Workspaces isolated; memory-wiki disabled",
+      "id": "shared_knowledge_base",
+      "name": "Governed shared knowledge across departments"
+    },
+    {
+      "classification": "REQUIRES_CUSTOM_IMPLEMENTATION",
+      "evidence": "Cron outbound webhook exists; generic inbound receiver not verified",
+      "id": "generic_inbound_webhooks",
+      "name": "Generic inbound webhook receiver"
+    },
+    {
+      "classification": "REQUIRES_CUSTOM_IMPLEMENTATION",
+      "evidence": "FEWG compose has no DB/cache/queue service",
+      "id": "databases_caches_queues",
+      "name": "External databases/caches/queues"
+    },
+    {
+      "classification": "VERIFIED",
+      "evidence": "No Dhan process/container/unit/env-key/filename found on FEWG VM",
+      "id": "dhan_existing_fewg",
+      "name": "Existing Dhan connections on FEWG VM"
+    },
+    {
+      "classification": "REQUIRES_CUSTOM_IMPLEMENTATION",
+      "evidence": "Dedicated credential-owning service required",
+      "id": "dhan_central_service",
+      "name": "Central Dhan market-data service"
+    },
+    {
+      "classification": "BLOCKED_BY_OWNER_APPROVAL",
+      "evidence": "Credentials/account terms not inspected",
+      "id": "dhan_account_limits",
+      "name": "Dhan account connection limits"
+    },
+    {
+      "classification": "VERIFIED",
+      "evidence": "Projected totals 4.875GiB RAM and 4.75 CPU on 15GiB/6vCPU",
+      "id": "strike_resource_fit_limits",
+      "name": "Strike Pickers fit by configured limits"
+    },
+    {
+      "classification": "DOCUMENTED_BUT_NOT_TESTED",
+      "evidence": "Actual market-data/strike-engine CPU/RAM not measured",
+      "id": "strike_workload_fit",
+      "name": "Strike Pickers workload fit"
+    },
+    {
+      "classification": "UNSUPPORTED",
+      "evidence": "Backups are local to VM",
+      "id": "off_vm_dr",
+      "name": "Off-VM disaster recovery copy"
+    },
+    {
+      "classification": "REQUIRES_CUSTOM_IMPLEMENTATION",
+      "evidence": "Avatar profile has no face image field; 3D head uses generated texture",
+      "id": "human_photo_avatar",
+      "name": "Human photo face avatar"
+    }
+  ],
+  "classifications": [
+    "VERIFIED",
+    "DOCUMENTED_BUT_NOT_TESTED",
+    "UNSUPPORTED",
+    "REQUIRES_CUSTOM_IMPLEMENTATION",
+    "BLOCKED_BY_OWNER_APPROVAL"
+  ],
+  "generatedAt": "2026-12-05T19:30:00+05:30",
+  "platform": {
+    "claw3dVersion": "0.1.4",
+    "companySeedDeployStatus": "merged_to_main_deploy_in_progress_at_generation",
+    "deployedClaw3dImageAtInventory": "ghcr.io/fewg-ai/claw3d:e833f53d5606a8f55ed643230c8fd0af74bc515e",
+    "mainAtGeneration": "e9eae47c5132f1830ce22668f75e2875e5a454b1",
+    "openclawVersion": "2026.12.2 (8c9b2cb)"
+  },
+  "zeroTokenEvidence": {
+    "localProofs": [
+      {
+        "classification": "VERIFIED",
+        "modelCalls": 0,
+        "name": "deterministic_task",
+        "tokenUsage": 0
+      },
+      {
+        "changedFire": true,
+        "classification": "VERIFIED",
+        "modelCalls": 0,
+        "name": "scheduler_gate",
+        "tokenUsage": 0,
+        "unchangedFire": false
+      },
+      {
+        "classification": "VERIFIED",
+        "modelCalls": 0,
+        "name": "structured_a2a_validation",
+        "naturalLanguageConversation": false,
+        "tokenUsage": 0,
+        "valid": true
+      }
+    ],
+    "popAmmaAgentTurnTokens": {
+      "cacheRead": 8320,
+      "classification": "VERIFIED",
+      "input": 17673,
+      "output": 125,
+      "total": 26118
+    }
+  }
+}
