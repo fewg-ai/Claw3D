@@ -175,6 +175,15 @@ else
     --message "Run the daily housekeeping disk check now: execute df -h / and df -h, then report in the format from AGENTS.md (root used/size/percent/available, status OK/WARNING/CRITICAL)." >/dev/null
   log "pop-amma daily disk cron created"
 fi
+
+# Zero idle tokens: disable the memory-core dreaming promotion job
+# the gateway auto-creates; the disk check stays the only enabled
+# scheduled agent turn.
+dream_id="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null | grep -B2 'memory-core:memory-dreaming-promotion' | grep -o '"id": "[^"]*"' | head -1 | cut -d'"' -f4 || true)"
+if [ -n "$dream_id" ]; then
+  "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron disable "$dream_id" >/dev/null 2>&1 || true
+  log "memory dreaming job disabled (zero idle tokens)"
+fi
 "${COMPOSE[@]}" ps
 log "all containers healthy"
 

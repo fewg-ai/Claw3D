@@ -54,7 +54,8 @@ if (mode === "openclaw") {
       ],
       // The Studio proxy reaches the gateway over plain HTTP on the
       // internal Docker network; token auth still applies.
-      allowInsecureAuth: true,
+      // (allowInsecureAuth is a retired key in 2026.12.2 and must not
+      // be written; the CLI rejects the whole config if present.)
     },
   };
   config.agents = {
@@ -62,10 +63,16 @@ if (mode === "openclaw") {
     defaults: {
       ...((config.agents || {}).defaults || {}),
       workspace: "/home/node/.openclaw/workspace",
-      // Zero idle token consumption: no periodic agent turns.
-      heartbeat: { every: "0m" },
+      // Zero idle token consumption: OpenClaw 2026.12.2 retired the
+      // heartbeat monitor (periodic work is ordinary cron jobs), so
+      // simply writing no heartbeat key keeps agents idle. The key
+      // must also be deleted if a previous seed wrote it.
     },
   };
+  delete config.agents.defaults.heartbeat;
+  if (config.gateway && config.gateway.controlUi) {
+    delete config.gateway.controlUi.allowInsecureAuth;
+  }
   // Least-privilege tools for the base platform: session status only.
   // No shell, filesystem, browser or messaging tools until a later
   // phase explicitly grants them per agent.
@@ -199,7 +206,7 @@ if (mode === "openclaw") {
   };
   cron.jobs = [...jobs.filter((j) => j.id !== jobId), dailyJob];
   writeJson(cronPath, cron);
-  console.log("openclaw.json seeded (heartbeat off, tools minimal, pop-amma + daily disk cron)");
+  console.log("openclaw.json seeded (no heartbeat monitor, tools minimal, pop-amma + daily disk cron)");
 } else if (mode === "claw3d") {
   const path = "/data/openclaw/claw3d/settings.json";
   const settings = readJson(path);
