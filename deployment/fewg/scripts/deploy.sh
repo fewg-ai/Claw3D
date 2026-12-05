@@ -111,9 +111,25 @@ done
 [ "$pull_ok" = "1" ] || fail "image pull failed after 20 attempts"
 log "images pulled"
 
-# Fix volume ownership for the non-root service users, then seed config.
-"${COMPOSE[@]}" run --rm --no-deps --user root --entrypoint sh fewg-openclaw \
-  -c 'mkdir -p /home/node/.openclaw/workspace && chown -R node:node /home/node/.openclaw'
+# Prepare volume ownership for the non-root service users, then seed
+# config. Service containers run with cap_drop ALL, so a root one-off
+# via Compose lacks DAC_OVERRIDE/CHOWN and cannot create directories
+# in a volume owned by uid 1000 (deploy runs 47485462749, 47489551396:
+# "mkdir: cannot create directory '/home/node/.openclaw'"). A plain
+# docker run with those two capabilities added back does the prep
+# deterministically; the services themselves keep cap_drop ALL.
+prep_volume() {
+  local vol="$1" owner="$2" mode="$3" dirs="$4"
+  docker volume create "$vol" >/dev/null
+  docker run --rm --cap-add DAC_OVERRIDE --cap-add CHOWN \
+    -v "$vol:/mnt" alpine:3.22 sh -c \
+    "mkdir -p $dirs && chown -R $owner /mnt && chmod $mode /mnt"
+}
+prep_volume fewg-claw3d-openclaw-config 1000:1000 700 "/mnt/workspace /mnt/workspace-pop-amma /mnt/cron /mnt/agents/pop-amma/agent"
+prep_volume fewg-claw3d-openclaw-workspace 1000:1000 700 "/mnt"
+prep_volume fewg-claw3d-claw3d-data 1000:1000 755 "/mnt/openclaw"
+prep_volume fewg-claw3d-caddy-data 0:0 755 "/mnt"
+prep_volume fewg-claw3d-caddy-config 0:0 755 "/mnt"
 "${COMPOSE[@]}" run --rm --no-deps \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
   -v "$DEPLOY_DIR/agents:/fewg-agents:ro" \
