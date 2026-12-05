@@ -83,6 +83,14 @@ else
   fail "gateway config shows a heartbeat key or non-minimal tools profile"
 fi
 
+# 8. Gateway auth mode: trusted-proxy (Google-gate identity). A
+# token-mode config would leave the office connected but scopeless.
+if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "\"mode\": \"trusted-proxy\"" /home/node/.openclaw/openclaw.json'; then
+  pass "gateway auth mode is trusted-proxy"
+else
+  fail "gateway auth mode is not trusted-proxy"
+fi
+
 if [ "$FAILURES" -gt 0 ]; then
   printf 'SMOKE TESTS FAILED: %s check(s)\n' "$FAILURES" >&2
   exit 1

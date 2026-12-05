@@ -43,7 +43,39 @@ if (mode === "openclaw") {
     mode: "local",
     bind: "lan",
     port: 18789,
-    auth: { mode: "token", token: gatewayToken },
+    // Trusted-proxy auth: the Google gate (oauth2-proxy via Caddy
+    // forward_auth) authenticates every browser user; Studio's
+    // gateway proxy forwards the verified email + client address,
+    // and the gateway grants operator scopes per identity. Token
+    // auth cannot do this: token-only connections get no bound
+    // scopes, and browser device signatures break when a token is
+    // injected server-side. The shared secret survives as the
+    // local password fallback for same-host CLI callers (cron
+    // ensure, diagnostics); token mode is mutually exclusive with
+    // trusted-proxy and must not be configured.
+    trustedProxies: ["172.18.0.0/16"],
+    auth: {
+      mode: "trusted-proxy",
+      password: gatewayToken,
+      trustedProxy: { userHeader: "x-auth-request-email" },
+      identityScopes: Object.fromEntries(
+        [
+          "virtualsanjai@gmail.com",
+          "nvksathriyan@gmail.com",
+          "prabhus.8990@gmail.com",
+          "gopimuthukumar@gmail.com",
+        ].map((email) => [
+          email,
+          [
+            "operator.admin",
+            "operator.approvals",
+            "operator.pairing",
+            "operator.read",
+            "operator.write",
+          ],
+        ]),
+      ),
+    },
     controlUi: {
       ...((config.gateway || {}).controlUi || {}),
       allowedOrigins: [
@@ -139,16 +171,21 @@ if (mode === "openclaw") {
         fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
       },
       // pop-amma may run shell checks, restricted by the exec allowlist
-      // below to disk-reporting commands only.
+      // below to disk-reporting commands only. Profile "minimal" does
+      // not widen via tools.allow; alsoAllow is required. ask
+      // "on-miss": allowlisted df runs silently, anything else asks a
+      // human instead of executing (mode "allowlist" would block the
+      // Codex app-server's local execution entirely).
       tools: {
-        allow: ["exec", "session_status"],
-        exec: { security: "allowlist", ask: "off", host: "gateway" },
+        alsoAllow: ["exec", "session_status"],
+        exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
       },
     },
   };
   writeJson(path, config);
 
-  // Exec approvals: pop-amma can run df (and only df) without prompts.
+  // Exec approvals: pop-amma runs df (and only df) without prompts;
+  // any other command asks a human (on-miss) instead of executing.
   const approvalsPath = "/home/node/.openclaw/exec-approvals.json";
   const approvals = readJson(approvalsPath);
   // OpenClaw 2026.12.2 requires version: 1 in the legacy approvals
@@ -160,7 +197,7 @@ if (mode === "openclaw") {
     "pop-amma": {
       ...((approvals.agents || {})["pop-amma"] || {}),
       security: "allowlist",
-      ask: "off",
+      ask: "on-miss",
       allowlist: [{ pattern: "df *" }, { pattern: "df" }],
     },
   };
@@ -215,11 +252,25 @@ if (mode === "openclaw") {
     url: "ws://fewg-openclaw:18789",
     token: gatewayToken,
     adapterType: "openclaw",
+    // The office runtime resolves its upstream token from the
+    // openclaw profile; an empty profile token leaves the office
+    // disconnected even when gateway.token is set.
+    profiles: {
+      ...((settings.gateway || {}).profiles || {}),
+      openclaw: {
+        ...(((settings.gateway || {}).profiles || {}).openclaw || {}),
+        token: gatewayToken,
+      },
+    },
   };
   // Bind the Housekeeping floor to the same gateway (floor definition is
   // added at image build time by the FEWG floor patch).
   settings.officeFloors = {
     ...(settings.officeFloors || {}),
+    "openclaw-ground": {
+      ...((settings.officeFloors || {})["openclaw-ground"] || {}),
+      gatewayUrl: "ws://fewg-openclaw:18789",
+    },
     housekeeping: {
       ...((settings.officeFloors || {}).housekeeping || {}),
       floorId: "housekeeping",

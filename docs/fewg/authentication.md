@@ -66,3 +66,29 @@ then re-run FEWG Deploy. The VM allowlist file is regenerated.
   `/opt/fewg/claw3d/.env`, delete the corresponding line to regenerate
   on next deploy, then re-run deploy (gateway token rotation also
   reseeds Studio settings automatically).
+
+## Gateway auth (Studio to OpenClaw)
+
+The OpenClaw gateway runs in **trusted-proxy** auth mode. Caddy's
+`forward_auth` copies oauth2-proxy's `X-Auth-Request-Email` into the
+Studio request; Studio's gateway proxy forwards that email plus the
+forwarded client address to the gateway, which trusts only the
+pinned Docker subnet (`gateway.trustedProxies`) and grants operator
+scopes per identity (`gateway.auth.identityScopes`, seeded for the
+four allowlisted accounts).
+
+Why not token auth: token-only connections receive no bound
+operator scopes, and browser device signatures break when a token
+is injected server-side — the office connects but every request is
+FORBIDDEN. The shared secret remains only as the local password
+fallback (`OPENCLAW_GATEWAY_PASSWORD`) for same-host CLI callers.
+`OPENCLAW_GATEWAY_TOKEN` must never be set on the gateway service:
+token auth is mutually exclusive with trusted-proxy and the
+gateway refuses to start.
+
+Secret placement gotcha: oauth2-proxy reads
+`OAUTH2_PROXY_CLIENT_SECRET` from `/opt/fewg/claw3d/.env` (Compose
+interpolation). `secrets/google-oauth.env` is only the deploy-time
+source that `deploy.sh` merges into `.env` — editing it alone does
+not change the running proxy until a deploy or a manual `.env`
+update + container recreate.

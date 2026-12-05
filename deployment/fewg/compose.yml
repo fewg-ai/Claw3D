@@ -150,7 +150,11 @@ services:
       TZ: Asia/Kolkata
       HOME: /home/node
       TERM: xterm-256color
-      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN is required}
+      # Trusted-proxy mode: the shared secret is the local password
+      # fallback only. OPENCLAW_GATEWAY_TOKEN must NOT be set here —
+      # token auth is mutually exclusive with trusted-proxy and the
+      # gateway refuses to start when both are configured.
+      OPENCLAW_GATEWAY_PASSWORD: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN is required}
     volumes:
       - openclaw-config:/home/node/.openclaw
       - openclaw-workspace:/home/node/.openclaw/workspace
@@ -174,6 +178,11 @@ services:
 networks:
   fewg-claw3d-network:
     name: fewg-claw3d-network
+    # Pinned subnet: the gateway's trustedProxies allowlist trusts
+    # this range (Studio is the only identity forwarder on it).
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
     driver: bridge
 
 # Volumes are created and ownership-repaired host-side by deploy.sh

@@ -176,6 +176,20 @@ else
   log "pop-amma daily disk cron created"
 fi
 
+# Record the inference account on the disk-check job. A job created
+# before the one-time ChatGPT Plus device-code login has no account
+# bound and its runs fail with "No API key found for provider
+# openai"; binding the model to the Plus profile fixes that. The
+# edit is a no-op once bound, and tolerates failure while the Plus
+# login has not happened yet (re-run any deploy after login).
+disk_id="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null | grep -B2 'pop-amma daily disk check' | grep -o '"id": "[^"]*"' | head -1 | cut -d'"' -f4 || true)"
+if [ -n "$disk_id" ]; then
+  "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$disk_id" \
+    --model "openai/gpt-6-luna@openai:virtualsanjai@gmail.com" >/dev/null 2>&1 \
+    && log "pop-amma disk cron bound to ChatGPT Plus profile" \
+    || log "pop-amma disk cron account binding deferred (Plus login pending?)"
+fi
+
 # Zero idle tokens: disable the memory-core dreaming promotion job
 # the gateway auto-creates; the disk check stays the only enabled
 # scheduled agent turn.
