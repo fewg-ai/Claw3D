@@ -174,6 +174,12 @@ log "gateway and studio configuration seeded"
 for face_file in "$DEPLOY_DIR"/secrets/*-face.jpg; do
   [ -f "$face_file" ] || continue
   face_agent="$(basename "$face_file" -face.jpg)"
+  # The claw3d one-off runs as uid 1000 with cap_drop ALL, so a
+  # root-owned 600 face file is unreadable (EACCES). Hand ownership to
+  # uid 1000 and make the secrets dir traversable (711: no listing).
+  docker run --rm --cap-add DAC_OVERRIDE --cap-add CHOWN \
+    -v "$DEPLOY_DIR/secrets:/mnt" alpine:3.22 sh -c \
+    "chown 1000:1000 /mnt/$(basename "$face_file") && chmod 600 /mnt/$(basename "$face_file") && chmod 711 /mnt"
   "${COMPOSE[@]}" run --rm --no-deps \
     -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
     -v "$DEPLOY_DIR/secrets:/fewg-secrets:ro" \
