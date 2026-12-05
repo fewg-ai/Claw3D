@@ -74,11 +74,13 @@ if [ "$code" != "101" ]; then pass "unauthenticated WebSocket upgrade is blocked
 published="$(docker ps --format '{{.Names}} {{.Ports}}' | grep -v '^fewg-reverse-proxy' | grep -E '0\.0\.0\.0:|:::' || true)"
 if [ -z "$published" ]; then pass "no internal service ports are published"; else fail "unexpected published ports: $published"; fi
 
-# 7. Idle token policy is in the live gateway config.
-if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "\"every\": \"0m\"" /home/node/.openclaw/openclaw.json && grep -q "\"profile\": \"minimal\"" /home/node/.openclaw/openclaw.json'; then
-  pass "heartbeat disabled and tools profile minimal (zero idle tokens)"
+# 7. Idle token policy: 2026.12.2 retired the heartbeat monitor, so
+# the live config must carry no heartbeat key, tools stay minimal,
+# and the only enabled cron jobs are the housekeeping disk check.
+if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '! grep -q "\"heartbeat\"" /home/node/.openclaw/openclaw.json && grep -q "\"profile\": \"minimal\"" /home/node/.openclaw/openclaw.json'; then
+  pass "no heartbeat monitor and tools profile minimal (zero idle tokens)"
 else
-  fail "gateway config does not show heartbeat 0m + tools minimal"
+  fail "gateway config shows a heartbeat key or non-minimal tools profile"
 fi
 
 if [ "$FAILURES" -gt 0 ]; then
