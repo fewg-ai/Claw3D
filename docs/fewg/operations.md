@@ -16,7 +16,9 @@ tail -n 50 /opt/fewg/claw3d/monitor.log
 - Containers use `restart: unless-stopped`; Docker is enabled at
   boot, so the platform returns after a VM reboot without action.
 - Health checks run every 30s per container. The monitor timer
-  (5 min) logs state and restarts the stack if a service is down.
+  (5 min) logs state, restarts the stack if a service is down, and
+  guards Studio settings: if the gateway backend or Fewg company
+  identity drifts, it re-seeds `settings.json` and restarts Studio.
 - TLS certificates renew automatically via Caddy (state in the
   `caddy-data` volume). Certificate expiry is visible in
   `docker logs fewg-reverse-proxy`.
@@ -62,5 +64,6 @@ Adjust in `deployment/fewg/compose.yml` and redeploy.
 | Sign-in loops | Consent screen test users; `docker logs fewg-oauth2-proxy` |
 | 401 from Studio | Caddy cookie injection; `STUDIO_ACCESS_TOKEN` matches in `.env` for both Caddy and Claw3D |
 | Office loads, gateway disconnected | `docker logs fewg-claw3d` (proxy), `docker logs fewg-openclaw`; run ws-probe via smoke test |
+| "No local gateway found" | Studio settings were switched to a localhost/custom backend; the monitor guard re-seeds `ws://fewg-openclaw:18789` within 5 minutes, or run the claw3d seed from deploy.sh manually |
 | TLS errors | DNS still points to VM; ports 80/443 open; `docker logs fewg-reverse-proxy` |
 | Deploy blocked: missing google-oauth.env | Create the OAuth client (authentication.md) |

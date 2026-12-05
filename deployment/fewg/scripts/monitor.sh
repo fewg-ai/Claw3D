@@ -27,6 +27,31 @@ if "${COMPOSE[@]}" ps --format '{{.State}}' 2>/dev/null | grep -qv '^running$'; 
   "${COMPOSE[@]}" up -d >>"$LOG" 2>&1 || true
 fi
 
+# Settings guard: Studio settings are shared server-side. If the
+# gateway backend or Fewg company identity drifts (for example the
+# office is switched to a localhost/custom backend), re-seed the
+# known-good settings and restart Studio.
+settings_ok() {
+  "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; if (s.gateway?.url!=="ws://fewg-openclaw:18789" || s.gateway?.adapterType!=="openclaw" || !o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters") process.exit(1);' >/dev/null 2>&1
+}
+if ! settings_ok; then
+  printf '%s ALERT studio settings drifted; re-seeding gateway/company settings\n' "$STAMP" >>"$LOG"
+  while IFS='=' read -r env_key env_value || [ -n "$env_key" ]; do
+    if [ "$env_key" = "OPENCLAW_GATEWAY_TOKEN" ]; then
+      env_value="${env_value%\"}"; env_value="${env_value#\"}"
+      env_value="${env_value%\'}"; env_value="${env_value#\'}"
+      export OPENCLAW_GATEWAY_TOKEN="$env_value"
+    fi
+  done < "$DEPLOY_DIR/.env"
+  "${COMPOSE[@]}" run --rm --no-deps -e OPENCLAW_GATEWAY_TOKEN -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" --entrypoint node fewg-claw3d /fewg-scripts/seed-config.mjs claw3d >>"$LOG" 2>&1 || true
+  "${COMPOSE[@]}" restart fewg-claw3d >>"$LOG" 2>&1 || true
+  if settings_ok; then
+    printf '%s studio settings restored (gateway ws://fewg-openclaw:18789, company Fewg)\n' "$STAMP" >>"$LOG"
+  else
+    printf '%s ALERT studio settings still drifted after re-seed\n' "$STAMP" >>"$LOG"
+  fi
+fi
+
 # Keep the log bounded.
 if [ -f "$LOG" ] && [ "$(stat -c%s "$LOG" 2>/dev/null || echo 0)" -gt 5242880 ]; then
   tail -n 2000 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"

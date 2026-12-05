@@ -153,7 +153,7 @@ if (mode === "openclaw") {
       name: "main",
       workspace: "/home/node/.openclaw/workspace",
       agentDir: "/home/node/.openclaw/agents/main/agent",
-      identity: { name: "main", theme: "FEWG assistant" },
+      identity: { name: "main", theme: "Fewg assistant" },
       model: { primary: "openai/gpt-6-astra" },
     },
     "pop-amma": {
@@ -161,7 +161,7 @@ if (mode === "openclaw") {
       name: "pop-amma",
       workspace: popAmmaWorkspace,
       agentDir: "/home/node/.openclaw/agents/pop-amma/agent",
-      identity: { name: "pop-amma", theme: "Housekeeping caretaker" },
+      identity: { name: "pop-amma", theme: "Fewg Housekeeping Caretaker" },
       // Low-cost utility model for a simple daily check (gpt-6-luna is
       // the OpenAI provider's designated utility model); cheaper mini
       // and flagship astra stay as fallbacks so the report still runs
@@ -283,8 +283,73 @@ if (mode === "openclaw") {
       lastErrorMessage: null,
     },
   };
+  // Default company: Fewg. Studio stores office/company preferences
+  // per gateway URL, so seed the Fewg company under this gateway key.
+  // pop-amma is Fewg's housekeeping employee agent; the stored plan
+  // mirrors that role for the Company Builder snapshot.
+  const gatewayKey = "ws://fewg-openclaw:18789";
+  const fewgCompanyPlan = {
+    companyName: "Fewg",
+    summary:
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports.",
+    sharedRules: [
+      "Keep updates concise, practical, and action-oriented.",
+      "Report problems early with evidence; humans decide on changes.",
+      "Stay within the assigned role and hand off work outside it.",
+    ],
+    plannerNotes: [
+      "Default company for the FEWG Claw3D office.",
+      "pop-amma is the existing housekeeping employee agent for Fewg.",
+    ],
+    roles: [
+      {
+        id: "pop-amma",
+        title: "Housekeeping Caretaker",
+        purpose:
+          "Keep Fewg's server house in order by checking disk health daily and reporting clearly.",
+        soul: "Warm, tidy, dependable. Reports plainly, flags problems early, and never makes a fuss over nothing.",
+        responsibilities: [
+          "Run the daily disk check at 09:00 Asia/Kolkata",
+          "Report root filesystem usage and status",
+          "Flag WARNING or CRITICAL disk usage early",
+        ],
+        collaborators: ["Fewg team"],
+        tools: ["df -h /", "df -h"],
+        heartbeat: ["Check disk health and report blockers"],
+        emoji: "🧹",
+        creature: "housekeeping caretaker",
+        vibe: "warm, tidy, dependable",
+        userContext:
+          "pop-amma is an employee agent of Fewg working on the Housekeeping floor.",
+        commandMode: "ask",
+      },
+    ],
+  };
+  const existingOffice =
+    settings.office && typeof settings.office === "object" ? settings.office : {};
+  const officeByGateway = Object.fromEntries(
+    Object.entries(existingOffice).filter(
+      ([key]) => key.startsWith("ws://") || key.startsWith("wss://"),
+    ),
+  );
+  settings.office = {
+    ...officeByGateway,
+    [gatewayKey]: {
+      ...(officeByGateway[gatewayKey] || {}),
+      title: "Fewg Headquarters",
+      companyName: "Fewg",
+      companyPrompt:
+        "Fewg: a small company running its operations from this office. Current employee: pop-amma, Housekeeping Caretaker.",
+      companyImprovedBrief:
+        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports.",
+      companySummary: fewgCompanyPlan.summary,
+      companyGeneratedAt: "2026-12-05T13:36:00.000Z",
+      companyRoleTitles: ["Housekeeping Caretaker"],
+      companyPlanJson: JSON.stringify(fewgCompanyPlan),
+    },
+  };
   writeJson(path, settings);
-  console.log("claw3d settings.json seeded (gateway ws://fewg-openclaw:18789)");
+  console.log("claw3d settings.json seeded (gateway ws://fewg-openclaw:18789, company Fewg)");
 } else {
   console.error("usage: node seed-config.mjs openclaw|claw3d");
   process.exit(1);
