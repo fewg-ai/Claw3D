@@ -109,3 +109,92 @@
        });
  
        upstreamHandshakeTimeoutId = setTimeout(() => {
+@@ -508,6 +565,88 @@
+         return;
+       }
+ 
++      // FEWG: OpenClaw 2026.12.2 retired sessions.patch
++      // execSecurity/execAsk (rejected even when null); Studio
++      // still sends them. Translate to permissionMode:
++      // deny -> read-only, full+off -> full, anything else ->
++      // guarded (allowlist fast path, human reviews the rest).
++      if (
++        parsed.type === "req" &&
++        (parsed.method === "sessions.patch" ||
++          parsed.method === "sessions.patchMany") &&
++        isObject(parsed.params)
++      ) {
++        const translateExecPolicy = (obj) => {
++          if (!isObject(obj)) return;
++          const hasSec = Object.prototype.hasOwnProperty.call(obj, "execSecurity");
++          const hasAsk = Object.prototype.hasOwnProperty.call(obj, "execAsk");
++          if (!hasSec && !hasAsk) return;
++          const sec = obj.execSecurity;
++          const ask = obj.execAsk;
++          delete obj.execSecurity;
++          delete obj.execAsk;
++          if (sec == null && ask == null) {
++            obj.permissionMode = null;
++          } else if (sec === "deny") {
++            obj.permissionMode = "read-only";
++          } else if (sec === "full" && (ask == null || ask === "off")) {
++            obj.permissionMode = "full";
++          } else {
++            obj.permissionMode = "guarded";
++          }
++        };
++        translateExecPolicy(parsed.params);
++        if (Array.isArray(parsed.params.patches)) {
++          for (const p of parsed.params.patches) translateExecPolicy(p);
++        }
++        if (Array.isArray(parsed.params.sessions)) {
++          for (const p of parsed.params.sessions) translateExecPolicy(p);
++        }
++      }
++
++      // FEWG: OpenClaw 2026.12.2 dropped TOOLS.md / HEARTBEAT.md
++      // from agents.files (heartbeat retired); Studio's agent
++      // editor still requests them and surfaces INVALID_REQUEST.
++      // Answer locally: reads report missing, writes succeed as
++      // no-ops (both files are inert on this gateway version).
++      if (
++        parsed.type === "req" &&
++        (parsed.method === "agents.files.get" ||
++          parsed.method === "agents.files.set") &&
++        isObject(parsed.params) &&
++        (parsed.params.name === "TOOLS.md" ||
++          parsed.params.name === "HEARTBEAT.md")
++      ) {
++        sendToBrowser({
++          type: "res",
++          id: parsed.id,
++          ok: true,
++          payload:
++            parsed.method === "agents.files.get"
++              ? {
++                  file: {
++                    name: parsed.params.name,
++                    missing: true,
++                    content: "",
++                    path: null,
++                  },
++                  workspace: null,
++                }
++              : {
++                  file: {
++                    name: parsed.params.name,
++                    missing: false,
++                    content:
++                      typeof parsed.params.content === "string"
++                        ? parsed.params.content
++                        : "",
++                    path: null,
++                  },
++                },
++        });
++        return;
++      }
++
+       upstreamWs.send(JSON.stringify(parsed));
+     });
+ 
