@@ -98,6 +98,15 @@ else
   fail "gateway auth mode is not trusted-proxy"
 fi
 
+# 9. Default company identity: Fewg is the seeded company and
+# pop-amma is recorded as its housekeeping employee agent.
+if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !o.companyRoleTitles?.includes("Housekeeping Caretaker")) process.exit(1);' &&
+   "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "Employee agent of Fewg" /home/node/.openclaw/workspace-pop-amma/IDENTITY.md'; then
+  pass "default company is Fewg with pop-amma as housekeeping employee agent"
+else
+  fail "Fewg company identity or pop-amma employee record is missing"
+fi
+
 if [ "$FAILURES" -gt 0 ]; then
   printf 'SMOKE TESTS FAILED: %s check(s)\n' "$FAILURES" >&2
   exit 1
