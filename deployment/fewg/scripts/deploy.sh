@@ -112,21 +112,16 @@ done
 log "images pulled"
 
 # Fix volume ownership for the non-root service users, then seed config.
-# Done host-side: containers run with cap_drop ALL, so even a root
-# one-off container lacks DAC_OVERRIDE/CHOWN and cannot repair a
-# volume owned by the runner user (deploy run 47485462749 attempt 2).
-for vol in fewg-claw3d-openclaw-config fewg-claw3d-openclaw-workspace fewg-claw3d-claw3d-data; do
-  docker volume create "$vol" >/dev/null
-  sudo chown -R 1000:1000 "$(docker volume inspect -f '{{.Mountpoint}}' "$vol")"
-done
-for vol in fewg-claw3d-caddy-data fewg-claw3d-caddy-config; do
-  docker volume create "$vol" >/dev/null
-  sudo chown -R 0:0 "$(docker volume inspect -f '{{.Mountpoint}}' "$vol")"
-done
+"${COMPOSE[@]}" run --rm --no-deps --user root --entrypoint sh fewg-openclaw \
+  -c 'mkdir -p /home/node/.openclaw/workspace && chown -R node:node /home/node/.openclaw'
 "${COMPOSE[@]}" run --rm --no-deps \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
+  -v "$DEPLOY_DIR/agents:/fewg-agents:ro" \
   --entrypoint node fewg-openclaw /fewg-scripts/seed-config.mjs openclaw
+# The claw3d service env has no gateway token (runtime reads it from the
+# seeded settings); pass it explicitly for the seed run only.
 "${COMPOSE[@]}" run --rm --no-deps \
+  -e OPENCLAW_GATEWAY_TOKEN \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
   --entrypoint node fewg-claw3d /fewg-scripts/seed-config.mjs claw3d
 log "gateway and studio configuration seeded"
