@@ -1,0 +1,57 @@
+# Sanitized FEWG compose topology example.
+# This is a shape reference, not a drop-in production file. The live
+# file is /opt/fewg/claw3d/compose.yml and is deployed from
+# deployment/fewg/compose.yml in fewg-ai/Claw3D.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  fewg-reverse-proxy:
+    image: caddy:2.11.2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    depends_on:
+      - fewg-oauth2-proxy
+      - fewg-claw3d
+    networks: [fewg-claw3d-network]
+
+  fewg-oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.13.0
+    environment:
+      OAUTH2_PROXY_CLIENT_ID: "<REDACTED>"
+      OAUTH2_PROXY_CLIENT_SECRET: "<REDACTED>"
+      OAUTH2_PROXY_COOKIE_SECRET: "<REDACTED>"
+    networks: [fewg-claw3d-network]
+
+  fewg-claw3d:
+    image: ghcr.io/fewg-ai/claw3d:${CLAW3D_IMAGE_TAG:-main}
+    environment:
+      PORT: "3000"
+      OPENCLAW_STATE_DIR: /data/openclaw
+      TRUSTED_PROXY: "1"
+      UPSTREAM_ALLOWLIST: fewg-openclaw
+      CUSTOM_RUNTIME_ALLOWLIST: fewg-openclaw
+      STUDIO_ACCESS_TOKEN: "<REDACTED>"
+    depends_on:
+      - fewg-openclaw
+    networks: [fewg-claw3d-network]
+
+  fewg-openclaw:
+    image: ghcr.io/openclaw/openclaw:${OPENCLAW_IMAGE_TAG:-2026.12.2}
+    environment:
+      TZ: Asia/Kolkata
+      OPENCLAW_GATEWAY_PASSWORD: "<REDACTED_LOCAL_FALLBACK>"
+    networks: [fewg-claw3d-network]
+
+networks:
+  fewg-claw3d-network:
+    name: fewg-claw3d-network
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16

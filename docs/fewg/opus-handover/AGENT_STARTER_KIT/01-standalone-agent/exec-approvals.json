@@ -1,0 +1,1 @@
+{"agents":{"researcher":{"allowlist":[{"pattern":"python3 skills/source-check/scripts/check_source.py *"}],"ask":"on-miss","security":"allowlist"}},"version":1}

@@ -1,0 +1,33 @@
+services:
+  fewg-worker:
+    image: ghcr.io/fewg-ai/worker:${WORKER_IMAGE_TAG:-main}
+    container_name: fewg-worker
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: Asia/Kolkata
+      SERVICE_TOKEN_FILE: /run/secrets/service_token
+    volumes:
+      - worker-data:/data
+    networks:
+      - fewg-claw3d-network
+    mem_limit: 512m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  worker-data:
+    external: true
+    name: fewg-worker-data
+
+networks:
+  fewg-claw3d-network:
+    external: true
+    name: fewg-claw3d-network

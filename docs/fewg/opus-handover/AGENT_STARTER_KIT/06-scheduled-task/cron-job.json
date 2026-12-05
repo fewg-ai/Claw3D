@@ -1,0 +1,1 @@
+{"agentId":"researcher","createdAtMs":0,"enabled":true,"id":"researcher-daily-check","name":"researcher daily check","payload":{"kind":"agentTurn","message":"Run the daily source check and report in the format from AGENTS.md."},"schedule":{"expr":"0 9 * * *","kind":"cron","tz":"Asia/Kolkata"},"sessionTarget":"isolated","state":{},"updatedAtMs":0,"wakeMode":"now"}
