@@ -109,3 +109,49 @@
        });
  
        upstreamHandshakeTimeoutId = setTimeout(() => {
+@@ -508,6 +565,45 @@
+         return;
+       }
+ 
++      // FEWG: OpenClaw 2026.12.2 retired sessions.patch
++      // execSecurity/execAsk (rejected even when null); Studio
++      // still sends them. Translate to permissionMode:
++      // deny -> read-only, full+off -> full, anything else ->
++      // guarded (allowlist fast path, human reviews the rest).
++      if (
++        parsed.type === "req" &&
++        (parsed.method === "sessions.patch" ||
++          parsed.method === "sessions.patchMany") &&
++        isObject(parsed.params)
++      ) {
++        const translateExecPolicy = (obj) => {
++          if (!isObject(obj)) return;
++          const hasSec = Object.prototype.hasOwnProperty.call(obj, "execSecurity");
++          const hasAsk = Object.prototype.hasOwnProperty.call(obj, "execAsk");
++          if (!hasSec && !hasAsk) return;
++          const sec = obj.execSecurity;
++          const ask = obj.execAsk;
++          delete obj.execSecurity;
++          delete obj.execAsk;
++          if (sec == null && ask == null) {
++            obj.permissionMode = null;
++          } else if (sec === "deny") {
++            obj.permissionMode = "read-only";
++          } else if (sec === "full" && (ask == null || ask === "off")) {
++            obj.permissionMode = "full";
++          } else {
++            obj.permissionMode = "guarded";
++          }
++        };
++        translateExecPolicy(parsed.params);
++        if (Array.isArray(parsed.params.patches)) {
++          for (const p of parsed.params.patches) translateExecPolicy(p);
++        }
++        if (Array.isArray(parsed.params.sessions)) {
++          for (const p of parsed.params.sessions) translateExecPolicy(p);
++        }
++      }
++
+       upstreamWs.send(JSON.stringify(parsed));
+     });
+ 
