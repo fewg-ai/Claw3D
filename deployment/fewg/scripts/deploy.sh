@@ -97,12 +97,32 @@ set +a
 "${COMPOSE[@]}" config --quiet
 log "compose configuration valid"
 
-"${COMPOSE[@]}" pull
+# Pull with retries: tolerate registry propagation delays right after CI
+# pushes a fresh image tag.
+pull_ok=0
+for attempt in $(seq 1 20); do
+  if "${COMPOSE[@]}" pull; then
+    pull_ok=1
+    break
+  fi
+  log "image pull attempt $attempt failed; retrying in 30s"
+  sleep 30
+done
+[ "$pull_ok" = "1" ] || fail "image pull failed after 20 attempts"
 log "images pulled"
 
 # Fix volume ownership for the non-root service users, then seed config.
-"${COMPOSE[@]}" run --rm --no-deps --user root --entrypoint sh fewg-openclaw \
-  -c 'mkdir -p /home/node/.openclaw/workspace && chown -R node:node /home/node/.openclaw'
+# Done host-side: containers run with cap_drop ALL, so even a root
+# one-off container lacks DAC_OVERRIDE/CHOWN and cannot repair a
+# volume owned by the runner user (deploy run 47485462749 attempt 2).
+for vol in fewg-claw3d-openclaw-config fewg-claw3d-openclaw-workspace fewg-claw3d-claw3d-data; do
+  docker volume create "$vol" >/dev/null
+  sudo chown -R 1000:1000 "$(docker volume inspect -f '{{.Mountpoint}}' "$vol")"
+done
+for vol in fewg-claw3d-caddy-data fewg-claw3d-caddy-config; do
+  docker volume create "$vol" >/dev/null
+  sudo chown -R 0:0 "$(docker volume inspect -f '{{.Mountpoint}}' "$vol")"
+done
 "${COMPOSE[@]}" run --rm --no-deps \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
   --entrypoint node fewg-openclaw /fewg-scripts/seed-config.mjs openclaw
