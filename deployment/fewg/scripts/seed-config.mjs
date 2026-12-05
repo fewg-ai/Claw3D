@@ -4,8 +4,15 @@
 // the security-critical fields below always converge to FEWG policy.
 //
 // Usage: node seed-config.mjs openclaw | claw3d
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  existsSync,
+  readdirSync,
+  copyFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 
 const mode = process.argv[2];
 const gatewayToken = process.env.OPENCLAW_GATEWAY_TOKEN || "";
@@ -63,8 +70,114 @@ if (mode === "openclaw") {
   // No shell, filesystem, browser or messaging tools until a later
   // phase explicitly grants them per agent.
   config.tools = { ...(config.tools || {}), profile: "minimal" };
+
+  // --- Housekeeping: agent pop-amma -------------------------------------
+  // Brain: ChatGPT Plus via the Codex subscription sign-in (device-code
+  // login is a one-time operator step; the OAuth profile persists in the
+  // config volume). Seeding only declares model + plugins; it never
+  // creates or rotates credentials.
+  config.plugins = {
+    ...(config.plugins || {}),
+    entries: {
+      ...((config.plugins || {}).entries || {}),
+      codex: {
+        ...(((config.plugins || {}).entries || {}).codex || {}),
+        enabled: true,
+        config: {
+          ...((((config.plugins || {}).entries || {}).codex || {}).config || {}),
+          appServer: { requestTimeoutMs: 900000 },
+        },
+      },
+      openai: {
+        ...(((config.plugins || {}).entries || {}).openai || {}),
+        enabled: true,
+      },
+    },
+  };
+  config.agents.defaults.model = {
+    ...(config.agents.defaults.model || {}),
+    primary: "openai/gpt-6-astra",
+  };
+  config.agents.defaults.models = {
+    ...(config.agents.defaults.models || {}),
+    "openai/gpt-6-astra": {},
+    "openai/gpt-6-luna": {},
+    "openai/gpt-5-mini": {},
+  };
+  const popAmmaWorkspace = "/home/node/.openclaw/workspace-pop-amma";
+  config.agents.entries = {
+    ...(config.agents.entries || {}),
+    "pop-amma": {
+      ...((config.agents.entries || {})["pop-amma"] || {}),
+      name: "pop-amma",
+      workspace: popAmmaWorkspace,
+      agentDir: "/home/node/.openclaw/agents/pop-amma/agent",
+      identity: { name: "pop-amma", theme: "Housekeeping caretaker" },
+      // Low-cost utility model for a simple daily check (gpt-6-luna is
+      // the OpenAI provider's designated utility model); cheaper mini
+      // and flagship astra stay as fallbacks so the report still runs
+      // if a model is unavailable on the subscription route.
+      model: {
+        primary: "openai/gpt-6-luna",
+        fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
+      },
+      // pop-amma may run shell checks, restricted by the exec allowlist
+      // below to disk-reporting commands only.
+      tools: {
+        allow: ["exec", "session_status"],
+        exec: { security: "allowlist", ask: "off", host: "gateway" },
+      },
+    },
+  };
   writeJson(path, config);
-  console.log("openclaw.json seeded (heartbeat off, tools minimal)");
+
+  // Exec approvals: pop-amma can run df (and only df) without prompts.
+  const approvalsPath = "/home/node/.openclaw/exec-approvals.json";
+  const approvals = readJson(approvalsPath);
+  approvals.agents = {
+    ...(approvals.agents || {}),
+    "pop-amma": {
+      ...((approvals.agents || {})["pop-amma"] || {}),
+      allowlist: [{ pattern: "df *" }, { pattern: "df" }],
+    },
+  };
+  writeJson(approvalsPath, approvals);
+
+  // Agent workspace files (AGENTS.md, IDENTITY.md, SOUL.md) from the
+  // deployment package, mounted read-only at /fewg-agents.
+  const agentSrc = "/fewg-agents/pop-amma";
+  if (existsSync(agentSrc)) {
+    mkdirSync(popAmmaWorkspace, { recursive: true });
+    for (const file of readdirSync(agentSrc)) {
+      copyFileSync(join(agentSrc, file), join(popAmmaWorkspace, file));
+    }
+    console.log("pop-amma workspace files seeded");
+  } else {
+    console.log("pop-amma workspace source not mounted; skipping copy");
+  }
+
+  // Daily 09:00 Asia/Kolkata disk check via gateway cron.
+  const cronPath = "/home/node/.openclaw/cron/jobs.json";
+  const cron = readJson(cronPath);
+  const jobs = Array.isArray(cron.jobs) ? cron.jobs : [];
+  const jobId = "pop-amma-daily-disk-check";
+  const dailyJob = {
+    id: jobId,
+    name: "pop-amma daily disk check",
+    enabled: true,
+    agentId: "pop-amma",
+    schedule: { kind: "cron", expr: "0 9 * * *", tz: "Asia/Kolkata" },
+    sessionTarget: "isolated",
+    wakeMode: "now",
+    payload: {
+      kind: "agentTurn",
+      message:
+        "Run the daily housekeeping disk check now: execute `df -h /` and `df -h`, then report in the format from AGENTS.md (root used/size/percent/available, status OK/WARNING/CRITICAL).",
+    },
+  };
+  cron.jobs = [...jobs.filter((j) => j.id !== jobId), dailyJob];
+  writeJson(cronPath, cron);
+  console.log("openclaw.json seeded (heartbeat off, tools minimal, pop-amma + daily disk cron)");
 } else if (mode === "claw3d") {
   const path = "/data/openclaw/claw3d/settings.json";
   const settings = readJson(path);
@@ -73,6 +186,22 @@ if (mode === "openclaw") {
     url: "ws://fewg-openclaw:18789",
     token: gatewayToken,
     adapterType: "openclaw",
+  };
+  // Bind the Housekeeping floor to the same gateway (floor definition is
+  // added at image build time by the FEWG floor patch).
+  settings.officeFloors = {
+    ...(settings.officeFloors || {}),
+    housekeeping: {
+      ...((settings.officeFloors || {}).housekeeping || {}),
+      floorId: "housekeeping",
+      provider: "openclaw",
+      runtimeProfileId: "openclaw-default",
+      gatewayUrl: "ws://fewg-openclaw:18789",
+      status: "idle",
+      lastKnownGoodAt: null,
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    },
   };
   writeJson(path, settings);
   console.log("claw3d settings.json seeded (gateway ws://fewg-openclaw:18789)");

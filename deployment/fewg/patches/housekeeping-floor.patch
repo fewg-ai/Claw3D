@@ -1,0 +1,32 @@
+FEWG build-time patch: add a "housekeeping" office floor bound to the
+OpenClaw gateway. Applied in Dockerfile.fewg; the repository copy of
+upstream source stays untouched. If upstream floors.ts drifts, the
+build fails loudly instead of silently dropping the floor.
+--- a/src/lib/office/floors.ts
++++ b/src/lib/office/floors.ts
+@@ -11,6 +11,7 @@
+ export type FloorId =
+   | "lobby"
+   | "openclaw-ground"
++  | "housekeeping"
+   | "hermes-first"
+   | "local-runtime"
+   | "claw3d-runtime"
+@@ -58,6 +59,17 @@
+     sortOrder: 10,
+     runtimeProfileId: "openclaw-default",
+   },
++  {
++    id: "housekeeping",
++    label: "Housekeeping",
++    shortLabel: "Housekeeping",
++    provider: "openclaw",
++    kind: "runtime",
++    zone: "building",
++    enabled: true,
++    sortOrder: 15,
++    runtimeProfileId: "openclaw-default",
++  },
+   {
+     id: "hermes-first",
+     label: "Hermes Floor",

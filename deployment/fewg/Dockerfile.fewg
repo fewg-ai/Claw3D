@@ -21,6 +21,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY . .
+# FEWG floor patch: add the Housekeeping office floor (see
+# deployment/fewg/patches/housekeeping-floor.patch). Build fails if
+# upstream floors.ts drifts, so the floor can never vanish silently.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends patch \
+    && rm -rf /var/lib/apt/lists/* \
+    && patch -p1 < deployment/fewg/patches/housekeeping-floor.patch
 ENV NEXT_TELEMETRY_DISABLED=1
 # Build-time gateway URL placeholder. The runtime gateway target comes from
 # the persisted Studio settings seeded by the deployment scripts.
