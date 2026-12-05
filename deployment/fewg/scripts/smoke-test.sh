@@ -11,10 +11,17 @@ FAILURES=0
 pass() { printf 'PASS: %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; FAILURES=$((FAILURES + 1)); }
 
-set -a
-# shellcheck disable=SC1090,SC1091
-. "$DEPLOY_DIR/.env"
-set +a
+# Parse .env as data, never source it as shell (see deploy.sh).
+while IFS='=' read -r env_key env_value || [ -n "$env_key" ]; do
+  case "$env_key" in
+    ''|'#'*) continue ;;
+    esac
+      env_value="${env_value%\"}"
+        env_value="${env_value#\"}"
+          env_value="${env_value%\'}"
+            env_value="${env_value#\'}"
+              export "${env_key}=${env_value}"
+              done < "$DEPLOY_DIR/.env"
 
 # 1. All containers healthy (allow up to 3 minutes to settle; a
 # container in a restart loop still fails the check).
