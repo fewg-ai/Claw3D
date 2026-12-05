@@ -1,0 +1,51 @@
+# FEWG production image for Claw3D.
+# Build context is the repository root:
+#   docker build -f deployment/fewg/Dockerfile.fewg .
+#
+# This mirrors the upstream Dockerfile with two production fixes that do not
+# change upstream application source code:
+#   1. The runtime stage also copies TypeScript from the builder stage.
+#      Upstream copies next.config.ts into the runner image but installs
+#      production dependencies only, so Next.js cannot load its TypeScript
+#      config at startup and the container crash-loops.
+#   2. The runner creates /data owned by the node user and runs non-root,
+#      so the persistent Studio settings volume is writable.
+
+FROM node:20-slim AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --omit=dev
+
+FROM node:20-slim AS builder
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY . .
+ENV NEXT_TELEMETRY_DISABLED=1
+# Build-time gateway URL placeholder. The runtime gateway target comes from
+# the persisted Studio settings seeded by the deployment scripts.
+ENV NEXT_PUBLIC_GATEWAY_URL=ws://fewg-openclaw:18789
+RUN npm run build
+
+FROM node:20-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY --from=builder /app/.next ./.next
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/server ./server
+COPY --from=deps /app/node_modules ./node_modules
+# Fix 1: TypeScript is required at runtime to load next.config.ts.
+COPY --from=builder /app/node_modules/typescript ./node_modules/typescript
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/next.config.ts ./next.config.ts
+
+# Fix 2: persistent Studio state lives under /data; run as the node user.
+RUN mkdir -p /data/openclaw/claw3d \
+    && chown -R node:node /data /app
+USER node
+
+EXPOSE 3000
+
+CMD ["node", "server/index.js"]

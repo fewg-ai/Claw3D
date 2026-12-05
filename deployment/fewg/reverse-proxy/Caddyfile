@@ -1,0 +1,49 @@
+# FEWG Claw3D reverse proxy.
+# TLS is issued and renewed automatically by Caddy (Let's Encrypt).
+# Every application route requires Google authentication via oauth2-proxy.
+# After authentication succeeds, Caddy injects the Studio access cookie
+# upstream so Claw3D's own STUDIO_ACCESS_TOKEN gate also passes. The token
+# is appended last because the Studio cookie parser keeps the last value,
+# so a client-supplied cookie can never override the injected one.
+
+{
+	email {$ACME_EMAIL}
+}
+
+fewg.publicvm.com {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(self), geolocation=(), browsing-topics=()"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	@oauth path /oauth2/*
+	handle @oauth {
+		reverse_proxy fewg-oauth2-proxy:4180
+	}
+
+	handle {
+		forward_auth fewg-oauth2-proxy:4180 {
+			uri /oauth2/auth
+			copy_headers X-Auth-Request-User X-Auth-Request-Email
+		}
+
+		reverse_proxy fewg-claw3d:3000 {
+			header_up Cookie "{http.request.header.Cookie}; studio_access={$STUDIO_ACCESS_TOKEN}"
+			flush_interval -1
+			transport http {
+				dial_timeout 10s
+				response_header_timeout 120s
+			}
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

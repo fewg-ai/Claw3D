@@ -1,0 +1,79 @@
+name: FEWG Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Previous Claw3D image tag (commit SHA from deployment history)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: fewg-prod-deploy
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Roll back on fewgvm
+    runs-on: [self-hosted, linux, x64, fewg-prod]
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - name: Guard - must run on the fewg VM
+        run: test "$(hostname)" = "fewg.publicvm.com"
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Show deployment history
+        run: tail -n 40 /opt/fewg/claw3d/history.log || echo "no history yet"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Roll back
+        env:
+          CLAW3D_IMAGE_TAG: ${{ inputs.image_tag }}
+          FEWG_ALLOWED_EMAILS: ${{ secrets.FEWG_ALLOWED_EMAILS }}
+          DEPLOY_MODE: rollback
+        run: |
+          chmod +x deployment/fewg/scripts/*.sh
+          set -o pipefail
+          deployment/fewg/scripts/deploy.sh 2>&1 | tee rollback.log
+
+      - name: Smoke tests
+        run: |
+          set -o pipefail
+          /opt/fewg/claw3d/scripts/smoke-test.sh 2>&1 | tee smoke.log
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## FEWG Claw3D rollback"
+            echo ""
+            echo "| Item | Value |"
+            echo "| --- | --- |"
+            echo "| Host | $(hostname) |"
+            echo "| Rolled back to tag | ${{ inputs.image_tag }} |"
+            echo "| URL | https://fewg.publicvm.com |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload rollback logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fewg-rollback-logs-${{ github.run_number }}
+          path: |
+            rollback.log
+            smoke.log
+          retention-days: 30
+          if-no-files-found: ignore
