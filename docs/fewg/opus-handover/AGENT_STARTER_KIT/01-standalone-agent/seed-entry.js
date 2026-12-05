@@ -1,6 +1,8 @@
 // FEWG seed-config.mjs style. Add under config.agents.entries in the
 // openclaw seed mode, then copy workspace files from
 // /fewg-agents/researcher to the workspace path below.
+// Paste the entries below under config.agents.entries.
+export const agentEntries = {
 "researcher": {
   name: "researcher",
   workspace: "/home/node/.openclaw/workspace-researcher",
@@ -16,3 +18,4 @@
   },
   skills: ["source-check"]
 }
+};
