@@ -141,7 +141,9 @@ prep_volume fewg-claw3d-openclaw-workspace 1000:1000 700 "/mnt"
 prep_volume fewg-claw3d-claw3d-data 1000:1000 755 "/mnt/openclaw"
 prep_volume fewg-claw3d-caddy-data 0:0 755 "/mnt"
 prep_volume fewg-claw3d-caddy-config 0:0 755 "/mnt"
+# The gateway service env must not carry the token (trusted-proxy); pass it explicitly for the seed run only.
 "${COMPOSE[@]}" run --rm --no-deps \
+  -e OPENCLAW_GATEWAY_TOKEN \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
   -v "$DEPLOY_DIR/agents:/fewg-agents:ro" \
   --entrypoint node fewg-openclaw /fewg-scripts/seed-config.mjs openclaw
