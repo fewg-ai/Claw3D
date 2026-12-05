@@ -1,0 +1,111 @@
+--- a/server/gateway-proxy.js
++++ b/server/gateway-proxy.js
+@@ -184,7 +184,14 @@
+ 
+   const wss = new WebSocketServer({ noServer: true, verifyClient });
+ 
+-  wss.on("connection", (browserWs) => {
++  wss.on("connection", (browserWs, req) => {
++    // FEWG: identity asserted by the Google gate (oauth2-proxy via
++    // Caddy forward_auth). Forwarded to the gateway, which runs in
++    // trusted-proxy auth mode and grants scopes per identity.
++    const authEmail =
++      req && req.headers && typeof req.headers["x-auth-request-email"] === "string"
++        ? req.headers["x-auth-request-email"].trim()
++        : "";
+     let upstreamWs = null;
+     let upstreamReady = false;
+     let upstreamUrl = "";
+@@ -234,7 +241,7 @@
+         hasNonEmptyDeviceToken(frame.params) ||
+         hasCompleteDeviceAuth(frame.params);
+ 
+-      const requiresToken = upstreamAdapterType === "openclaw";
++      const requiresToken = upstreamAdapterType === "openclaw" && !authEmail;
+       if (requiresToken && !upstreamToken && !browserHasAuth) {
+         sendConnectError(
+           "studio.gateway_token_missing",
+@@ -243,12 +250,17 @@
+         return;
+       }
+ 
+-      const baseConnectFrame = browserHasAuth
++      // FEWG: browsers behind the Google gate present device
++      // identity but no gateway token, and unpaired device auth is
++      // rejected. Prefer the configured upstream token.
++      const baseConnectFrame = authEmail
+         ? frame
+-        : {
+-            ...frame,
+-            params: injectAuthToken(frame.params, upstreamToken),
+-          };
++        : browserHasAuth && !upstreamToken
++          ? frame
++          : {
++              ...frame,
++              params: injectAuthToken(frame.params, upstreamToken),
++            };
+ 
+       const connectParams = isObject(baseConnectFrame.params)
+         ? { ...baseConnectFrame.params }
+@@ -257,7 +269,33 @@
+       const client = isObject(connectParams.client) ? { ...connectParams.client } : {};
+       const clientId = typeof client.id === "string" ? client.id.trim() : "";
+ 
+-      if (
++      if (authEmail) {
++        // Trusted-proxy auth: identity header is authoritative.
++        // Drop device identity so no pairing is demanded; the
++        // gateway grants operator scopes from identityScopes.
++        delete connectParams.device;
++        if (isObject(connectParams.auth)) {
++          delete connectParams.auth.token;
++          delete connectParams.auth.password;
++          delete connectParams.auth.deviceToken;
++        }
++      } else if (upstreamAdapterType === "openclaw" && upstreamToken) {
++        // Token auth is authoritative; drop device identity so the
++        // gateway does not demand device pairing.
++        if (clientId === "openclaw-control-ui") {
++          client.id = "webchat-ui";
++          connectParams.client = client;
++        }
++        // Present as the backend gateway-client: control-UI clients
++        // must carry a valid device signature (impossible once the
++        // token is injected server-side), while operator + token
++        // auth may skip device identity. The browser is already
++        // authenticated by the Google gate in front of Studio.
++        delete connectParams.device;
++        if (connectParams.client && typeof connectParams.client === "object") {
++          connectParams.client.id = "gateway-client";
++        }
++      } else if (
+         upstreamAdapterType === "openclaw" &&
+         clientId === "openclaw-control-ui" &&
+         !hasDeviceAuth
+@@ -333,6 +371,25 @@
+       upstreamWs = new WebSocket(upstreamUrl, {
+         origin: upstreamOrigin,
+         handshakeTimeout: upstreamHandshakeTimeoutMs,
++        ...(authEmail
++          ? {
++              headers: {
++                "x-auth-request-email": authEmail,
++                // Gateway trusted-proxy attribution requires a
++                // forwarded client address chain.
++                "x-forwarded-for": String(
++                  (req && req.headers && req.headers["x-forwarded-for"]) ||
++                    (req && req.socket && req.socket.remoteAddress) ||
++                    ""
++                )
++                  .split(",")
++                  .pop()
++                  .trim(),
++                "x-forwarded-proto": "https",
++                "x-forwarded-host": "fewg.publicvm.com",
++              },
++            }
++          : {}),
+       });
+ 
+       upstreamHandshakeTimeoutId = setTimeout(() => {
