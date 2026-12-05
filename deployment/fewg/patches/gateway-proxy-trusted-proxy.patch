@@ -109,7 +109,7 @@
        });
  
        upstreamHandshakeTimeoutId = setTimeout(() => {
-@@ -508,6 +565,45 @@
+@@ -508,6 +565,88 @@
          return;
        }
  
@@ -150,6 +150,49 @@
 +        if (Array.isArray(parsed.params.sessions)) {
 +          for (const p of parsed.params.sessions) translateExecPolicy(p);
 +        }
++      }
++
++      // FEWG: OpenClaw 2026.12.2 dropped TOOLS.md / HEARTBEAT.md
++      // from agents.files (heartbeat retired); Studio's agent
++      // editor still requests them and surfaces INVALID_REQUEST.
++      // Answer locally: reads report missing, writes succeed as
++      // no-ops (both files are inert on this gateway version).
++      if (
++        parsed.type === "req" &&
++        (parsed.method === "agents.files.get" ||
++          parsed.method === "agents.files.set") &&
++        isObject(parsed.params) &&
++        (parsed.params.name === "TOOLS.md" ||
++          parsed.params.name === "HEARTBEAT.md")
++      ) {
++        sendToBrowser({
++          type: "res",
++          id: parsed.id,
++          ok: true,
++          payload:
++            parsed.method === "agents.files.get"
++              ? {
++                  file: {
++                    name: parsed.params.name,
++                    missing: true,
++                    content: "",
++                    path: null,
++                  },
++                  workspace: null,
++                }
++              : {
++                  file: {
++                    name: parsed.params.name,
++                    missing: false,
++                    content:
++                      typeof parsed.params.content === "string"
++                        ? parsed.params.content
++                        : "",
++                    path: null,
++                  },
++                },
++        });
++        return;
 +      }
 +
        upstreamWs.send(JSON.stringify(parsed));
