@@ -146,6 +146,19 @@ while true; do
   fi
   sleep 10
 done
+
+# Ensure pop-amma's daily disk-check cron exists in the gateway's
+# canonical store (the legacy jobs.json seed alone is not reliable
+# once the gateway has migrated cron state into SQLite).
+if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list 2>/dev/null | grep -q "pop-amma daily disk c"; then
+  log "pop-amma daily disk cron already present"
+else
+  "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
+    --name "pop-amma daily disk check" --cron "0 9 * * *" --tz Asia/Kolkata \
+    --agent pop-amma --session isolated \
+    --message "Run the daily housekeeping disk check now: execute df -h / and df -h, then report in the format from AGENTS.md (root used/size/percent/available, status OK/WARNING/CRITICAL)." >/dev/null
+  log "pop-amma daily disk cron created"
+fi
 "${COMPOSE[@]}" ps
 log "all containers healthy"
 
