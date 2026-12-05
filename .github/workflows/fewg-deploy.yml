@@ -1,11 +1,13 @@
 name: FEWG Deploy
 
 on:
-  push:
+  # Deploy only after FEWG CI succeeds on main: CI builds and pushes the
+  # versioned GHCR image the deploy pulls. Triggering on push raced the
+  # image build (deploy run 47485462749 pulled before the tag existed).
+  workflow_run:
+    workflows: ["FEWG CI"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "deployment/fewg/**"
-      - ".github/workflows/fewg-deploy.yml"
   workflow_dispatch:
     inputs:
       image_tag:
@@ -25,6 +27,9 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to fewgvm
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
     runs-on: [self-hosted, linux, x64, fewg-prod]
     environment: production
     timeout-minutes: 30
@@ -34,6 +39,8 @@ jobs:
 
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -44,7 +51,7 @@ jobs:
 
       - name: Deploy
         env:
-          CLAW3D_IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+          CLAW3D_IMAGE_TAG: ${{ inputs.image_tag || github.event.workflow_run.head_sha || github.sha }}
           FEWG_ALLOWED_EMAILS: ${{ secrets.FEWG_ALLOWED_EMAILS }}
           DEPLOY_MODE: deploy
         run: |
@@ -69,8 +76,8 @@ jobs:
             echo "| Item | Value |"
             echo "| --- | --- |"
             echo "| Host | $(hostname) |"
-            echo "| Commit | ${{ github.sha }} |"
-            echo "| Image tag | ${{ inputs.image_tag || github.sha }} |"
+            echo "| Commit | ${{ github.event.workflow_run.head_sha || github.sha }} |"
+            echo "| Image tag | ${{ inputs.image_tag || github.event.workflow_run.head_sha || github.sha }} |"
             echo "| URL | https://fewg.publicvm.com |"
             echo ""
             echo '```'

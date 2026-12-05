@@ -97,7 +97,18 @@ set +a
 "${COMPOSE[@]}" config --quiet
 log "compose configuration valid"
 
-"${COMPOSE[@]}" pull
+# Pull with retries: tolerate registry propagation delays right after CI
+# pushes a fresh image tag.
+pull_ok=0
+for attempt in $(seq 1 20); do
+  if "${COMPOSE[@]}" pull; then
+    pull_ok=1
+    break
+  fi
+  log "image pull attempt $attempt failed; retrying in 30s"
+  sleep 30
+done
+[ "$pull_ok" = "1" ] || fail "image pull failed after 20 attempts"
 log "images pulled"
 
 # Fix volume ownership for the non-root service users, then seed config.
