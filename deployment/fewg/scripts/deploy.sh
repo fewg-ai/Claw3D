@@ -184,10 +184,12 @@ fi
 # login has not happened yet (re-run any deploy after login).
 disk_id="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null | grep -B2 'pop-amma daily disk check' | grep -o '"id": "[^"]*"' | head -1 | cut -d'"' -f4 || true)"
 if [ -n "$disk_id" ]; then
-  "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$disk_id" \
-    --model "openai/gpt-6-luna@openai:virtualsanjai@gmail.com" >/dev/null 2>&1 \
-    && log "pop-amma disk cron bound to ChatGPT Plus profile" \
-    || log "pop-amma disk cron account binding deferred (Plus login pending?)"
+  if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$disk_id" \
+    --model "openai/gpt-6-luna@openai:virtualsanjai@gmail.com" >/dev/null 2>&1 ; then
+    log "pop-amma disk cron bound to ChatGPT Plus profile"
+    else
+    log "pop-amma disk cron account binding deferred (Plus login pending?)"
+    fi
 fi
 
 # Zero idle tokens: disable the memory-core dreaming promotion job
