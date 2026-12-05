@@ -92,10 +92,18 @@ log "email allowlist written ($(wc -l <"$DEPLOY_DIR/secrets/authenticated-emails
 "$DEPLOY_DIR/scripts/backup.sh" pre-deploy || log "pre-deploy backup skipped (first deploy)"
 
 # --- 4. Validate, pull, seed, start ---------------------------------------
-set -a
-# shellcheck disable=SC1090,SC1091
-. "$ENV_FILE"
-set +a
+# Parse .env as data, never source it as shell: values may contain
+# spaces/metacharacters (deploy #11 died sourcing).
+while IFS='=' read -r env_key env_value || [ -n "$env_key" ]; do
+  case "$env_key" in
+    ''|'#'*) continue ;;
+    esac
+      env_value="${env_value%\"}"
+        env_value="${env_value#\"}"
+          env_value="${env_value%\'}"
+            env_value="${env_value#\'}"
+              export "${env_key}=${env_value}"
+              done < "$ENV_FILE"
 
 "${COMPOSE[@]}" config --quiet
 log "compose configuration valid"
