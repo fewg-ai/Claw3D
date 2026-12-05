@@ -101,6 +101,7 @@ if (mode === "openclaw") {
   config.agents.defaults.models = {
     ...(config.agents.defaults.models || {}),
     "openai/gpt-6-astra": {},
+    "openai/gpt-6-luna": {},
     "openai/gpt-5-mini": {},
   };
   const popAmmaWorkspace = "/home/node/.openclaw/workspace-pop-amma";
@@ -112,11 +113,13 @@ if (mode === "openclaw") {
       workspace: popAmmaWorkspace,
       agentDir: "/home/node/.openclaw/agents/pop-amma/agent",
       identity: { name: "pop-amma", theme: "Housekeeping caretaker" },
-      // Low-cost model for a simple daily check; astra stays as fallback
-      // so the report still runs if the mini model is unavailable.
+      // Low-cost utility model for a simple daily check (gpt-6-luna is
+      // the OpenAI provider's designated utility model); cheaper mini
+      // and flagship astra stay as fallbacks so the report still runs
+      // if a model is unavailable on the subscription route.
       model: {
-        primary: "openai/gpt-5-mini",
-        fallbacks: ["openai/gpt-6-astra"],
+        primary: "openai/gpt-6-luna",
+        fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
       },
       // pop-amma may run shell checks, restricted by the exec allowlist
       // below to disk-reporting commands only.
