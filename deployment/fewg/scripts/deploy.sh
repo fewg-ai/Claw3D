@@ -26,10 +26,13 @@ sudo mkdir -p "$DEPLOY_DIR"
 sudo chown "$(id -un):$(id -gn)" "$DEPLOY_DIR"
 mkdir -p "$DEPLOY_DIR/secrets" "$DEPLOY_DIR/backups"
 chmod 700 "$DEPLOY_DIR/secrets"
-rsync -a --delete \
-  --exclude 'secrets/' --exclude 'backups/' --exclude '.env' \
-  --exclude 'history.log' --exclude 'monitor.log' \
-  "$SRC_DIR/" "$DEPLOY_DIR/"
+# tar-based sync (no rsync dependency): clear managed entries, keep VM-only
+# state (secrets/, backups/, .env, logs), then copy the source tree in.
+find "$DEPLOY_DIR" -mindepth 1 -maxdepth 1 \
+  ! -name 'secrets' ! -name 'backups' ! -name '.env' \
+  ! -name 'history.log' ! -name 'monitor.log' \
+  -exec rm -rf {} +
+tar -cf - -C "$SRC_DIR" . | tar -xf - -C "$DEPLOY_DIR"
 log "deployment files synced to $DEPLOY_DIR"
 
 # --- 2. Secrets: generate once, never rotate implicitly -------------------
