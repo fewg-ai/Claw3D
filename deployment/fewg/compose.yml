@@ -173,14 +173,22 @@ networks:
     name: fewg-claw3d-network
     driver: bridge
 
+# Volumes are created and ownership-repaired host-side by deploy.sh
+# before Compose starts (containers run cap_drop ALL and cannot chown).
+# external: true keeps Compose from adopting/deleting them.
 volumes:
   caddy-data:
     name: fewg-claw3d-caddy-data
+    external: true
   caddy-config:
     name: fewg-claw3d-caddy-config
+    external: true
   claw3d-data:
     name: fewg-claw3d-claw3d-data
+    external: true
   openclaw-config:
     name: fewg-claw3d-openclaw-config
+    external: true
   openclaw-workspace:
     name: fewg-claw3d-openclaw-workspace
+    external: true
