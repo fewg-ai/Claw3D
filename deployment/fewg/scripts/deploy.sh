@@ -412,9 +412,12 @@ python3 - "$BUNDLE_DIR/bundle.json" "$CLAW3D_IMAGE_TAG" "${GITHUB_SHA:-manual}" 
 import hashlib, json, os, subprocess, sys
 path, tag, commit, config_dir = sys.argv[1:5]
 def digest(image):
-    out = subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", image],
-                         capture_output=True, text=True)
-    return out.stdout.strip() or None
+    for _ in range(3):
+        out = subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", image],
+                             capture_output=True, text=True)
+        if out.stdout.strip():
+            return out.stdout.strip()
+    return None
 config = {}
 for name in sorted(os.listdir(config_dir)):
     with open(os.path.join(config_dir, name), "rb") as fh:
@@ -423,6 +426,8 @@ bundle = {"claw3d_tag": tag, "commit": commit,
           "claw3d_digest": digest(f"ghcr.io/fewg-ai/claw3d:{tag}"),
           "openclaw_digest": digest("ghcr.io/openclaw/openclaw:2026.12.2"),
           "config_sha256": config}
+if not bundle["claw3d_digest"] or not bundle["openclaw_digest"]:
+    raise SystemExit("release bundle: image digest unresolved; refusing to record an unverifiable bundle")
 with open(path, "w", encoding="utf-8") as fh:
     json.dump(bundle, fh, indent=2, sort_keys=True)
 print(f"release bundle recorded for {tag}: {len(config)} config files")
