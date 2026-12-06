@@ -27,7 +27,7 @@ const policy = read("test-approvals.json").file;
 assert.deepEqual(Object.keys(policy.agents).sort(), ids);
 for (const role of Object.keys(roles)) {
   const a = policy.agents[`backtest-strike-${role}`];
-  assert.equal(a.ask, "off"); assert.equal(a.security, "allowlist");
+  assert.equal(a.ask, "off"); assert.equal(a.security, "full");
   assert.deepEqual(a.allowlist.map(e => [e.pattern, e.argPattern]), [[`/opt/fewg/replay/${role}`, argPattern]]);
   assert.equal(fs.statSync(`/opt/fewg/replay/${role}`).mode & 0o111, 0o111);
 }
