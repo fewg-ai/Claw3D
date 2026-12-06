@@ -13,7 +13,14 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     # OpenClaw requires >=512 MiB free for verified plugin source capture.
-    tmpfs: ["/tmp:size=640m,mode=1777"]
+    # Codex app-server writes under HOME/.cache (and may stage under
+    # HOME/.codex) during workspace routing discovery; with a read-only
+    # rootfs and HOME=/home/node those writes fail and chat turns die
+    # with "workspace routing discovery failed" (observed 2026-12-06).
+    tmpfs:
+      - "/tmp:size=640m,mode=1777"
+      - "/home/node/.cache:size=256m,mode=0755,uid=1000,gid=1000"
+      - "/home/node/.codex:size=256m,mode=0755,uid=1000,gid=1000"
     environment:
       HOME: /home/node
       TZ: Asia/Kolkata
