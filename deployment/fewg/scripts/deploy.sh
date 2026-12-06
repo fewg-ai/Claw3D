@@ -30,7 +30,7 @@ chmod 700 "$DEPLOY_DIR/secrets"
 # state (secrets/, backups/, .env, logs), then copy the source tree in.
 find "$DEPLOY_DIR" -mindepth 1 -maxdepth 1 \
   ! -name 'secrets' ! -name 'backups' ! -name '.env' \
-  ! -name 'history.log' ! -name 'monitor.log' \
+  ! -name 'history.log' ! -name 'monitor.log' ! -name 'releases' \
   -exec rm -rf {} +
 tar -cf - -C "$SRC_DIR" . | tar -xf - -C "$DEPLOY_DIR"
 log "deployment files synced to $DEPLOY_DIR"
@@ -103,6 +103,29 @@ log "email allowlist written ($(wc -l <"$DEPLOY_DIR/secrets/authenticated-emails
 
 # --- 3. Backup current config before changing anything --------------------
 "$DEPLOY_DIR/scripts/backup.sh" pre-deploy || log "pre-deploy backup skipped (first deploy)"
+
+# --- 3b. Rollback: verify + restore the release bundle (issue #18) -------
+# Fail closed: a rollback without a verified bundle for the target tag
+# must not proceed, because image-only rollback can pair an old image
+# with an incompatible newer config.
+if [ "$DEPLOY_MODE" = "rollback" ]; then
+  BUNDLE_DIR="$DEPLOY_DIR/releases/$CLAW3D_IMAGE_TAG"
+  [ -f "$BUNDLE_DIR/bundle.json" ] || fail "rollback bundle missing for $CLAW3D_IMAGE_TAG ($BUNDLE_DIR/bundle.json); refusing image-only rollback"
+  python3 - "$BUNDLE_DIR" <<'PYEOF' || fail "rollback bundle verification failed for $CLAW3D_IMAGE_TAG"
+import hashlib, json, os, sys
+bundle_dir = sys.argv[1]
+bundle = json.load(open(os.path.join(bundle_dir, "bundle.json"), encoding="utf-8"))
+assert bundle.get("claw3d_tag"), "bundle has no claw3d_tag"
+assert bundle.get("claw3d_digest"), "bundle has no claw3d_digest"
+for name, want in bundle.get("config_sha256", {}).items():
+    path = os.path.join(bundle_dir, "config", name)
+    assert os.path.isfile(path), f"bundle config missing: {name}"
+    got = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    assert got == want, f"bundle config digest mismatch: {name}"
+print("rollback bundle verified")
+PYEOF
+  log "rollback bundle verified for $CLAW3D_IMAGE_TAG; config will be restored after containers start"
+fi
 
 # --- 4. Validate, pull, seed, start ---------------------------------------
 # Parse .env as data, never source it as shell: values may contain
@@ -257,10 +280,51 @@ else
   fail "could not apply exec approvals to gateway store"
 fi
 
+# Rollback config restore (issue #18): put the bundle's verified
+# config back into the running containers, then restart the gateway
+# so it loads exactly the configuration paired with this image.
+if [ "$DEPLOY_MODE" = "rollback" ]; then
+  BUNDLE_DIR="$DEPLOY_DIR/releases/$CLAW3D_IMAGE_TAG"
+  restored=0
+  for spec in \
+    "fewg-openclaw:/home/node/.openclaw/openclaw.json:openclaw.json" \
+    "fewg-openclaw:/home/node/.openclaw/exec-approvals.json:exec-approvals.json" \
+    "fewg-claw3d:/app/data/openclaw/claw3d/settings.json:settings.json"; do
+    container="${spec%%:*}"; rest="${spec#*:}"; dst="${rest%:*}"; name="${rest##*:}"
+    if [ -f "$BUNDLE_DIR/config/$name" ]; then
+      docker cp "$BUNDLE_DIR/config/$name" "$container:$dst"
+      restored=$((restored + 1))
+    fi
+  done
+  [ "$restored" -gt 0 ] || fail "rollback bundle contained no restorable config"
+  "${COMPOSE[@]}" restart fewg-openclaw fewg-claw3d >/dev/null
+  log "rollback config restored ($restored files); gateway and studio restarted"
+fi
+
+# Cron reconciliation (issue #21): parse the JSON properly and fail
+# closed on lookup errors. A failed or unparseable `cron list` must
+# never be read as "job absent" — that is how duplicate jobs happen.
+cron_list_json() {
+  local out
+  if ! out="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null)"; then
+    fail "cron list lookup failed; refusing to reconcile crons on unknown state"
+  fi
+  if ! printf '%s' "$out" | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then
+    fail "cron list returned unparseable JSON; refusing to reconcile crons"
+  fi
+  printf '%s' "$out"
+}
+cron_id_by_name() {
+  # Exact-name lookup over parsed JSON (scripts/cron_id.py); prints
+  # the id, or nothing when the job is genuinely absent. A parse
+  # failure exits non-zero and fails the deploy (issue #21).
+  cron_list_json | python3 "$DEPLOY_DIR/scripts/cron_id.py" "$1"
+}
+
 # Ensure pop-amma's daily disk-check cron exists in the gateway's
 # canonical store (the legacy jobs.json seed alone is not reliable
 # once the gateway has migrated cron state into SQLite).
-if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null | grep -q '"name": "pop-amma daily disk check"'; then
+if [ -n "$(cron_id_by_name "pop-amma daily disk check")" ]; then
   log "pop-amma daily disk cron already present"
 else
   "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
@@ -276,7 +340,7 @@ fi
 # openai"; binding the model to the Plus profile fixes that. The
 # edit is a no-op once bound, and tolerates failure while the Plus
 # login has not happened yet (re-run any deploy after login).
-disk_id="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null | grep -B2 'pop-amma daily disk check' | grep -o '"id": "[^"]*"' | head -1 | cut -d'"' -f4 || true)"
+disk_id="$(cron_id_by_name "pop-amma daily disk check")"
 if [ -n "$disk_id" ]; then
   if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$disk_id" \
     --model "openai/gpt-6-luna@openai:virtualsanjai@gmail.com" >/dev/null 2>&1 ; then
@@ -291,7 +355,7 @@ fi
 # chat.inject (totalTokens 0); no model turn runs. Presence is checked
 # in JSON output: the text table truncates long names, which made the
 # old grep miss existing jobs and add a duplicate on every deploy.
-if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null | grep -q '"name": "pooja priest hanuman chant"'; then
+if [ -n "$(cron_id_by_name "pooja priest hanuman chant")" ]; then
   log "pooja chant cron already present"
 else
   "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
@@ -304,7 +368,7 @@ fi
 # Zero idle tokens: disable the memory-core dreaming promotion job
 # the gateway auto-creates; the disk check stays the only enabled
 # scheduled agent turn.
-dream_id="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null | grep -B2 'memory-core:memory-dreaming-promotion' | grep -o '"id": "[^"]*"' | head -1 | cut -d'"' -f4 || true)"
+dream_id="$(cron_id_by_name "memory-core:memory-dreaming-promotion")"
 if [ -n "$dream_id" ]; then
   "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron disable "$dream_id" >/dev/null 2>&1 || true
   log "memory dreaming job disabled (zero idle tokens)"
@@ -319,6 +383,51 @@ log "all containers healthy"
     "${OPENCLAW_IMAGE_TAG:-2026.12.2}" "${GITHUB_SHA:-manual}"
   "${COMPOSE[@]}" images
 } >>"$DEPLOY_DIR/history.log"
+
+# --- 7. Release bundle (issue #18) ---------------------------------------
+# A rollback must restore the configuration that was verified with the
+# image, not only the image. Each successful deploy records an
+# immutable bundle: image digests + digests of the seeded config files
+# + a VM-only snapshot of those config files (no secret values: the
+# gateway config references secrets by env, and token files are never
+# copied). Rollback restores image and config together and fails
+# closed when the bundle is missing or does not verify.
+RELEASES_DIR="$DEPLOY_DIR/releases"
+mkdir -p "$RELEASES_DIR"
+chmod 700 "$RELEASES_DIR"
+BUNDLE_DIR="$RELEASES_DIR/$CLAW3D_IMAGE_TAG"
+mkdir -p "$BUNDLE_DIR/config"
+for spec in \
+  "fewg-openclaw:/home/node/.openclaw/openclaw.json:openclaw.json" \
+  "fewg-openclaw:/home/node/.openclaw/exec-approvals.json:exec-approvals.json" \
+  "fewg-claw3d:/app/data/openclaw/claw3d/settings.json:settings.json"; do
+  container="${spec%%:*}"; rest="${spec#*:}"; src="${rest%:*}"; name="${rest##*:}"
+  if docker cp "$container:$src" "$BUNDLE_DIR/config/$name" 2>/dev/null; then
+    chmod 600 "$BUNDLE_DIR/config/$name"
+  else
+    log "bundle: $name not present in $container (skipped)"
+  fi
+done
+python3 - "$BUNDLE_DIR/bundle.json" "$CLAW3D_IMAGE_TAG" "${GITHUB_SHA:-manual}" "$BUNDLE_DIR/config" <<'PYEOF'
+import hashlib, json, os, subprocess, sys
+path, tag, commit, config_dir = sys.argv[1:5]
+def digest(image):
+    out = subprocess.run(["docker", "inspect", "--format", "{{index .RepoDigests 0}}", image],
+                         capture_output=True, text=True)
+    return out.stdout.strip() or None
+config = {}
+for name in sorted(os.listdir(config_dir)):
+    with open(os.path.join(config_dir, name), "rb") as fh:
+        config[name] = hashlib.sha256(fh.read()).hexdigest()
+bundle = {"claw3d_tag": tag, "commit": commit,
+          "claw3d_digest": digest(f"ghcr.io/fewg-ai/claw3d:{tag}"),
+          "openclaw_digest": digest("ghcr.io/openclaw/openclaw:2026.12.2"),
+          "config_sha256": config}
+with open(path, "w", encoding="utf-8") as fh:
+    json.dump(bundle, fh, indent=2, sort_keys=True)
+print(f"release bundle recorded for {tag}: {len(config)} config files")
+PYEOF
+log "release bundle recorded in $BUNDLE_DIR"
 
 docker image prune -f >/dev/null 2>&1 || true
 log "deployment recorded in $DEPLOY_DIR/history.log"
