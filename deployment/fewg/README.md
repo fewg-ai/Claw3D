@@ -3,6 +3,10 @@
 Production deployment for the FEWG Claw3D base platform on `fewgvm`.
 Deployed only through GitHub Actions (FEWG Deploy / FEWG Rollback).
 
+The [optional Fewg Backtest office](../../docs/fewg/backtest-office.md) has a separate
+gateway project and manual workflow. A department deployment never enrolls Studio
+or restarts either gateway.
+
 ```text
 compose.yml              services, network, volumes, health checks
 Dockerfile.fewg          production image (upstream + runtime fixes)

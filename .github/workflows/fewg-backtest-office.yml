@@ -1,0 +1,57 @@
+name: FEWG Backtest Office
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Only the independent backtest gateway project; never starts Studio or the department"
+        type: choice
+        required: true
+        options: [probe, prepare-networks, start, stop]
+      gateway_digest:
+        description: "Reviewed OpenClaw image digest (required for start/stop)"
+        type: string
+        default: "sha256:f9b7242693175e4f78ebc2e2a8d531ab774b8e1ec8acdd0859c4c9b166ff90f4"
+
+permissions:
+  contents: read
+concurrency:
+  group: fewg-backtest-office
+  cancel-in-progress: false
+
+jobs:
+  gateway:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, fewg-prod]
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Manage only the separate office project
+        env:
+          OPERATION: ${{ inputs.operation }}
+          BACKTEST_OPENCLAW_DIGEST: ${{ inputs.gateway_digest }}
+          BACKTEST_ALLOWED_EMAILS_FILE: /opt/fewg/claw3d/secrets/authenticated-emails.txt
+        run: |
+          set -euo pipefail
+          test "$(hostname)" = fewg.publicvm.com
+          src="$PWD/deployment/fewg/backtest"
+          case "$OPERATION" in
+            probe) exec python3 -B "$src/probe.py" ;;
+            prepare-networks|stop) exec bash "$src/office.sh" "$OPERATION" ;;
+            start)
+              # deploy.sh replaces the platform tree, and Actions cleans its
+              # checkout. Neither is a safe lifetime for a gateway bind mount.
+              release="/opt/fewg/backtest-office/releases/$GITHUB_SHA"
+              if [[ ! -d "$release" ]]; then
+                sudo install -d -m 0755 "${release%/*}"
+                sudo cp -a "$src" "$release"
+                sudo chown -R root:root "$release"
+                sudo chmod -R go-w "$release"
+              fi
+              exec bash "$release/office.sh" start
+              ;;
+            *) exit 2 ;;
+          esac

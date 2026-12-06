@@ -1,0 +1,14 @@
+# Enroll only Studio during an explicitly approved PLATFORM change.
+# No changes to the default upstream/allowlists, OAuth or public ports.
+services:
+  fewg-claw3d:
+    image: "ghcr.io/fewg-ai/claw3d:${CLAW3D_IMAGE_TAG:?platform release required}@${BACKTEST_STUDIO_DIGEST:?reviewed Studio digest required}"
+    environment:
+      FEWG_BACKTEST_OFFICE: "1"
+    networks:
+      fewg-claw3d-network: {}
+      fewg-backtest-control: {ipv4_address: 172.30.254.2}
+networks:
+  fewg-backtest-control:
+    name: fewg-backtest-control
+    external: true

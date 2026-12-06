@@ -27,6 +27,9 @@ fewg.publicvm.com {
 	}
 
 	handle {
+		# Never carry an identity supplied by the browser through forward_auth.
+		request_header -X-Auth-Request-Email
+		request_header -X-Auth-Request-User
 		forward_auth fewg-oauth2-proxy:4180 {
 			uri /oauth2/auth
 			copy_headers X-Auth-Request-User X-Auth-Request-Email

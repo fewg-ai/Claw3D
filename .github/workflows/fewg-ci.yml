@@ -2,7 +2,7 @@ name: FEWG CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/strike-picker-dhan-now]
   push:
     branches: [main]
   workflow_dispatch:
@@ -27,11 +27,12 @@ jobs:
         run: |
           pip install --quiet yamllint
           yamllint -d '{extends: relaxed, rules: {line-length: disable}}' \
-            deployment/fewg/compose.yml .github/workflows/fewg-ci.yml \
-            .github/workflows/fewg-deploy.yml .github/workflows/fewg-rollback.yml
+            deployment/fewg/compose.yml deployment/fewg/backtest/*.yml .github/workflows/fewg-ci.yml \
+            .github/workflows/fewg-deploy.yml .github/workflows/fewg-rollback.yml \
+            .github/workflows/fewg-backtest-office.yml
 
       - name: Shellcheck deployment scripts
-        run: shellcheck deployment/fewg/scripts/*.sh
+        run: shellcheck deployment/fewg/scripts/*.sh deployment/fewg/backtest/*.sh deployment/fewg/backtest/tests/*.sh
 
       - name: Validate Compose configuration
         env:
@@ -46,6 +47,16 @@ jobs:
           printf 'ci@example.com\n' > deployment/fewg/secrets/authenticated-emails.txt
           docker compose --project-name fewg-claw3d \
             -f deployment/fewg/compose.yml config --quiet
+          BACKTEST_STUDIO_DIGEST="sha256:$(printf '%064d' 0)" docker compose \
+            -f deployment/fewg/compose.yml -f deployment/fewg/backtest/studio.overlay.yml config --quiet
+          BACKTEST_OPENCLAW_DIGEST="sha256:$(printf '%064d' 0)" docker compose --env-file /dev/null \
+            -f deployment/fewg/backtest/compose.yml --profile backtest config --quiet
+
+      - name: Validate isolated replay scripts, gateway registration and local command delivery
+        run: |
+          python3 -B deployment/fewg/backtest/tests/test_scripts.py
+          bash deployment/fewg/backtest/tests/gateway-image.sh
+          bash deployment/fewg/backtest/tests/gateway-chat.sh
 
       - name: Check no secrets are committed
         run: |
@@ -108,9 +119,24 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Smoke-check image starts
+      - name: Test built Studio routes against two loopback gateway doubles
         run: |
-          docker run --rm --entrypoint node ghcr.io/fewg-ai/claw3d:${{ github.sha }} --version
+          docker run --rm --network none -v "$PWD/deployment/fewg/backtest:/test:ro" \
+            --entrypoint node ghcr.io/fewg-ai/claw3d:${{ github.sha }} --test /test/tests/office.test.mjs
+
+      - name: Verify a real Chromium floor switch against the built Studio assets
+        run: |
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install --with-deps --only-shell chromium
+          runtime="$PWD/.browser-runtime"
+          cid=$(docker create ghcr.io/fewg-ai/claw3d:${{ github.sha }})
+          trap 'docker rm -v "$cid" >/dev/null; rm -rf "$runtime"' EXIT
+          mkdir "$runtime"
+          for file in .next public server next.config.ts package.json; do
+            docker cp "$cid:/app/$file" "$runtime/$file"
+          done
+          cd "$runtime"
+          BACKTEST_BROWSER=1 node --test ../deployment/fewg/backtest/tests/office.test.mjs
 
       - name: Scan image (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
