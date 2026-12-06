@@ -172,3 +172,39 @@ jobs:
           docker tag ghcr.io/fewg-ai/claw3d:${{ github.sha }} ghcr.io/fewg-ai/claw3d:main
           docker push ghcr.io/fewg-ai/claw3d:${{ github.sha }}
           docker push ghcr.io/fewg-ai/claw3d:main
+
+  # Release gate (issue #19): explicit required-vs-advisory classification.
+  # Required checks gate the release; advisory results stay visible but
+  # never block. The gate fails closed when a required check is
+  # missing, skipped, or cancelled — a green workflow must never be
+  # produced by required work silently not running.
+  release-gate:
+    name: Release gate (required checks)
+    needs: [validate, build, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enforce required checks, report advisory
+        env:
+          VALIDATE_RESULT: ${{ needs.validate.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          echo "Required checks:"
+          echo "  validate (Validate deployment config): $VALIDATE_RESULT"
+          echo "  build (Build and scan image): $BUILD_RESULT"
+          echo "Advisory checks (visible, non-blocking):"
+          echo "  test (Upstream tests): $TEST_RESULT"
+          fail=0
+          for pair in "validate:$VALIDATE_RESULT" "build:$BUILD_RESULT"; do
+            name="${pair%%:*}"; result="${pair##*:}"
+            if [ "$result" != "success" ]; then
+              echo "::error::required check '$name' did not succeed (result: $result); release blocked" >&2
+              fail=1
+            fi
+          done
+          if [ "$TEST_RESULT" != "success" ]; then
+            echo "::warning::advisory upstream tests result: $TEST_RESULT (non-blocking; see docs/fewg/release-checks.md)"
+          fi
+          exit "$fail"
