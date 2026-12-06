@@ -210,10 +210,11 @@ if (mode === "openclaw") {
           },
           tools: {
             alsoAllow: ["exec", "process", "session_status"],
-            // ask off: non-allowlisted commands deny immediately
-            // instead of waiting 90s for an approver who may not be
-            // in the chat session (observed 2026-12-06).
-            exec: { security: "allowlist", ask: "off", host: "gateway" },
+            // mode auto: the Codex app-server refuses local
+            // execution under allowlist/deny exec modes; auto maps
+            // to guardian-reviewed approvals against the seeded
+            // allowlist (observed 2026-12-06).
+            exec: { mode: "auto", host: "gateway" },
           },
           skills: [skillKey],
         },
@@ -268,8 +269,7 @@ if (mode === "openclaw") {
         id,
         {
           ...((approvals.agents || {})[id] || {}),
-          security: "allowlist",
-          ask: "off",
+          mode: "auto",
           allowlist: id === "strike-picker"
             ? [
                 { pattern: `python3 skills/${skillKey}/scripts/run.py --now` },
