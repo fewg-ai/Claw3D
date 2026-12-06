@@ -34,9 +34,7 @@ COPY . .
 RUN apt-get update \
     && apt-get install -y --no-install-recommends patch \
     && rm -rf /var/lib/apt/lists/* \
-    && patch -p1 < deployment/fewg/patches/housekeeping-floor.patch \
-    && patch -p1 < deployment/fewg/patches/strike-floor.patch \
-    && patch -p1 < deployment/fewg/patches/pooja-floor.patch \
+    && patch -p1 < deployment/fewg/patches/production-floors.patch \
     && patch -p1 < deployment/fewg/patches/india-flag.patch \
     && patch -p1 < deployment/fewg/patches/gateway-proxy-trusted-proxy.patch \
     && patch -p1 < deployment/fewg/patches/human-face-avatar.patch \
