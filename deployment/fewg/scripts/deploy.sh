@@ -289,7 +289,7 @@ if [ "$DEPLOY_MODE" = "rollback" ]; then
   for spec in \
     "fewg-openclaw:/home/node/.openclaw/openclaw.json:openclaw.json" \
     "fewg-openclaw:/home/node/.openclaw/exec-approvals.json:exec-approvals.json" \
-    "fewg-claw3d:/app/data/openclaw/claw3d/settings.json:settings.json"; do
+    "fewg-claw3d:/data/openclaw/claw3d/settings.json:settings.json"; do
     container="${spec%%:*}"; rest="${spec#*:}"; dst="${rest%:*}"; name="${rest##*:}"
     if [ -f "$BUNDLE_DIR/config/$name" ]; then
       docker cp "$BUNDLE_DIR/config/$name" "$container:$dst"
@@ -400,7 +400,7 @@ mkdir -p "$BUNDLE_DIR/config"
 for spec in \
   "fewg-openclaw:/home/node/.openclaw/openclaw.json:openclaw.json" \
   "fewg-openclaw:/home/node/.openclaw/exec-approvals.json:exec-approvals.json" \
-  "fewg-claw3d:/app/data/openclaw/claw3d/settings.json:settings.json"; do
+  "fewg-claw3d:/data/openclaw/claw3d/settings.json:settings.json"; do
   container="${spec%%:*}"; rest="${spec#*:}"; src="${rest%:*}"; name="${rest##*:}"
   if docker cp "$container:$src" "$BUNDLE_DIR/config/$name" 2>/dev/null; then
     chmod 600 "$BUNDLE_DIR/config/$name"
@@ -412,7 +412,7 @@ python3 - "$BUNDLE_DIR/bundle.json" "$CLAW3D_IMAGE_TAG" "${GITHUB_SHA:-manual}" 
 import hashlib, json, os, subprocess, sys
 path, tag, commit, config_dir = sys.argv[1:5]
 def digest(image):
-    out = subprocess.run(["docker", "inspect", "--format", "{{index .RepoDigests 0}}", image],
+    out = subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", image],
                          capture_output=True, text=True)
     return out.stdout.strip() or None
 config = {}
