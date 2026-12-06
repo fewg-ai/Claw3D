@@ -172,10 +172,10 @@
    | "local-runtime"
    | "claw3d-runtime"
    | "custom-second"
-@@ -82,6 +83,17 @@
+@@ -80,6 +81,17 @@
+     runtimeProfileId: "hermes-default",
+   },
    {
-     id: "local-runtime",
-     label: "Local Runtime Floor",
 +    id: "fewg-backtest",
 +    label: "Fewg Backtest",
 +    shortLabel: "Backtest",
@@ -187,9 +187,9 @@
 +    runtimeProfileId: "fewg-backtest",
 +  },
 +  {
+     id: "local-runtime",
+     label: "Local Runtime Floor",
      shortLabel: "Local",
-     provider: "local",
-     kind: "runtime",
 --- a/src/features/office/components/OfficeFloorNav.tsx
 +++ b/src/features/office/components/OfficeFloorNav.tsx
 @@ -21,6 +21,8 @@
