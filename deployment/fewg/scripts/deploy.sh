@@ -411,7 +411,16 @@ done
 python3 - "$BUNDLE_DIR/bundle.json" "$CLAW3D_IMAGE_TAG" "${GITHUB_SHA:-manual}" "$BUNDLE_DIR/config" <<'PYEOF'
 import hashlib, json, os, subprocess, sys
 path, tag, commit, config_dir = sys.argv[1:5]
-def digest(image):
+def digest(image, container=None):
+    # The deploy pulls digest-pinned references (tag@sha256:...), so no
+    # local tag exists to inspect. The running container's image ID is the
+    # manifest digest that is actually deployed.
+    if container:
+        out = subprocess.run(["docker", "inspect", "--format", "{{.Image}}", container],
+                             capture_output=True, text=True)
+        image_id = out.stdout.strip()
+        if image_id.startswith("sha256:"):
+            return f"{image.split(':')[0].split('@')[0]}@{image_id}"
     for _ in range(3):
         out = subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", image],
                              capture_output=True, text=True)
@@ -423,8 +432,8 @@ for name in sorted(os.listdir(config_dir)):
     with open(os.path.join(config_dir, name), "rb") as fh:
         config[name] = hashlib.sha256(fh.read()).hexdigest()
 bundle = {"claw3d_tag": tag, "commit": commit,
-          "claw3d_digest": digest(f"ghcr.io/fewg-ai/claw3d:{tag}"),
-          "openclaw_digest": digest("ghcr.io/openclaw/openclaw:2026.12.2"),
+          "claw3d_digest": digest(f"ghcr.io/fewg-ai/claw3d:{tag}", "fewg-claw3d"),
+          "openclaw_digest": digest("ghcr.io/openclaw/openclaw:2026.12.2", "fewg-openclaw"),
           "config_sha256": config}
 if not bundle["claw3d_digest"] or not bundle["openclaw_digest"]:
     raise SystemExit("release bundle: image digest unresolved; refusing to record an unverifiable bundle")
