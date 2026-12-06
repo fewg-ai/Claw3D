@@ -78,8 +78,13 @@ export function seedGateway(dir, emailText) {
     },
     agents: { ownership: "explicit", defaults: { systemAgent: { agentId: "backtest-strike-picker" },
       model: { primary: "openai/gpt-6-luna" } }, entries: agents },
-    plugins: { allow: ["fewg-recorded-replay"], load: { paths: ["/opt/fewg/replay/plugin"] },
-      entries: { "fewg-recorded-replay": { enabled: true } } },
+    // codex + openai plugins own the gpt-6-luna runtime; without
+    // them chat turns fail "runtime is not available" (observed
+    // 2026-12-06). Auth profile is operator-provisioned separately.
+    plugins: { allow: ["fewg-recorded-replay", "codex", "openai"], load: { paths: ["/opt/fewg/replay/plugin"] },
+      entries: { "fewg-recorded-replay": { enabled: true },
+        codex: { enabled: true, config: { appServer: { requestTimeoutMs: 900000 } } },
+        openai: { enabled: true } } },
     tools: { profile: "minimal", elevated: { enabled: false }, exec: { safeBins: [] } },
     cron: { enabled: false },
   });
