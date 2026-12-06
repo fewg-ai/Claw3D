@@ -30,11 +30,14 @@ while IFS='=' read -r env_key env_value || [ -n "$env_key" ]; do
 # 1. All containers healthy (allow up to 3 minutes to settle; a
 # container in a restart loop still fails the check).
 deadline=$((SECONDS + 180))
-while "${COMPOSE[@]}" ps --format '{{.Name}} {{.Health}}' | grep -qv ' healthy$'; do
+unhealthy_lines() {
+  "${COMPOSE[@]}" ps --format '{{.Name}} {{.Health}}' | grep -v ' healthy$' || true
+}
+while [ -n "$(unhealthy_lines)" ]; do
   if [ "$SECONDS" -ge "$deadline" ]; then break; fi
   sleep 10
 done
-if "${COMPOSE[@]}" ps --format '{{.Name}} {{.Health}}' | grep -qv ' healthy$'; then
+if [ -n "$(unhealthy_lines)" ]; then
   fail "not all containers are healthy"
   "${COMPOSE[@]}" ps
 else
@@ -119,7 +122,9 @@ fi
 
 # 10. Strike agent registration in gateway config: exactly the three
 # agents, explicit one-key skills allowlists, Luna utility model,
-# exec-only tool grant.
+# exec-only tool grant. The single-quoted node script uses JS
+# template literals; shell expansion must NOT happen (SC2016).
+# shellcheck disable=SC2016
 if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
 const fs = require("fs");
 const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
@@ -157,7 +162,9 @@ else
   fail "gateway agents list does not include all Strike agents"
 fi
 
-# 12. Strike workspace files seeded (recursive copy proof).
+# 12. Strike workspace files seeded (recursive copy proof). The
+# single-quoted script expands in the container shell, not here.
+# shellcheck disable=SC2016
 if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
 for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-improver strike-improve"; do
   agent="${pair%% *}"
