@@ -83,6 +83,14 @@ case "$code" in
 esac
 code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/api/gateway/ws" || echo 000)"
 if [ "$code" != "101" ]; then pass "unauthenticated WebSocket upgrade is blocked ($code)"; else fail "unauthenticated WebSocket upgrade succeeded (101)"; fi
+# OpenClaw Control UI sits behind the same Google gate.
+code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$BASE/openclaw/" || echo 000)"
+case "$code" in
+  302|303|401) pass "unauthenticated /openclaw/ is blocked ($code)" ;;
+  *) fail "unauthenticated /openclaw/ returned $code (expected redirect/401)" ;;
+esac
+code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/openclaw/ws" || echo 000)"
+if [ "$code" != "101" ]; then pass "unauthenticated /openclaw/ws upgrade is blocked ($code)"; else fail "unauthenticated /openclaw/ws upgrade succeeded (101)"; fi
 
 # 6. Only the reverse proxy publishes host ports.
 published="$(docker ps --format '{{.Names}} {{.Ports}}' | grep -v '^fewg-reverse-proxy' | grep -E '0\.0\.0\.0:|:::' || true)"
