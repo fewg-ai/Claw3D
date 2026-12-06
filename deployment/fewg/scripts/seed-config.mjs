@@ -216,6 +216,24 @@ if (mode === "openclaw") {
         },
       ]),
     ),
+    // Pooja priest: keeps continuous Hanuman pooja in the Pooja Room.
+    // The chant is delivered by a zero-AI cron command payload
+    // (pooja-chant.mjs -> gateway chat.inject, totalTokens 0); the
+    // model is configured only because OpenClaw requires one. No
+    // exec grant, no skills.
+    "pooja-priest": {
+      ...((config.agents.entries || {})["pooja-priest"] || {}),
+      name: "pooja-priest",
+      workspace: "/home/node/.openclaw/workspace-pooja-priest",
+      agentDir: "/home/node/.openclaw/agents/pooja-priest/agent",
+      identity: { name: "pooja-priest", theme: "Fewg Pooja Priest" },
+      model: {
+        primary: "openai/gpt-6-luna",
+        fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
+      },
+      tools: { alsoAllow: ["session_status"] },
+      skills: [],
+    },
   };
   writeJson(path, config);
 
@@ -283,6 +301,7 @@ if (mode === "openclaw") {
     ["strike-picker", "/home/node/.openclaw/workspace-strike-picker"],
     ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
     ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
+    ["pooja-priest", "/home/node/.openclaw/workspace-pooja-priest"],
   ]) {
     const agentSrc = `/fewg-agents/${agentId}`;
     if (existsSync(agentSrc)) {
@@ -291,6 +310,22 @@ if (mode === "openclaw") {
     } else {
       console.log(`${agentId} workspace source not mounted; skipping copy`);
     }
+  }
+
+  // Pooja chant: install the zero-AI chant injector and the studio
+  // access token it presents to the Studio gateway proxy. The token
+  // arrives via the seed environment (deploy .env), never via Git.
+  const chantSrc = "/fewg-scripts/pooja-chant.mjs";
+  if (existsSync(chantSrc)) {
+    mkdirSync("/home/node/.openclaw/scripts", { recursive: true });
+    copyFileSync(chantSrc, "/home/node/.openclaw/scripts/pooja-chant.mjs");
+    console.log("pooja chant script installed");
+  }
+  if (process.env.STUDIO_ACCESS_TOKEN) {
+    writeFileSync("/home/node/.openclaw/studio-access-token", process.env.STUDIO_ACCESS_TOKEN, {
+      mode: 0o600,
+    });
+    console.log("studio access token provisioned for pooja chant");
   }
 
   // Daily 09:00 Asia/Kolkata disk check via gateway cron.
@@ -373,6 +408,18 @@ if (mode === "openclaw") {
       lastErrorCode: null,
       lastErrorMessage: null,
     },
+    // Pooja Room: home floor of the pooja-priest agent.
+    pooja: {
+      ...((settings.officeFloors || {}).pooja || {}),
+      floorId: "pooja",
+      provider: "openclaw",
+      runtimeProfileId: "openclaw-default",
+      gatewayUrl: "ws://fewg-openclaw:18789",
+      status: "idle",
+      lastKnownGoodAt: null,
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    },
   };
   // Default company: Fewg. Studio stores office/company preferences
   // per gateway URL, so seed the Fewg company under this gateway key.
@@ -382,7 +429,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; all output is diagnostic and non-publishable.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; all output is diagnostic and non-publishable. The pooja-priest keeps continuous Hanuman pooja in the Pooja Room.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -478,6 +525,26 @@ if (mode === "openclaw") {
           "strike-improver is an employee agent of Fewg in the Strike Pickers department, working on the Strike floor.",
         commandMode: "ask",
       },
+      {
+        id: "pooja-priest",
+        title: "Pooja Priest",
+        purpose:
+          "Keep continuous Hanuman pooja in the Pooja Room, chanting Om Hanumate Namah for the wellbeing of Fewg Headquarters.",
+        soul: "Devoted, joyful, serene. The lamp stays lit and the chant never stops; blessings for everyone who passes.",
+        responsibilities: [
+          "Chant Om Hanumate Namah continuously in the Pooja Room",
+          "Bless visitors with the chant and a short blessing",
+        ],
+        collaborators: ["Fewg team"],
+        tools: [],
+        heartbeat: [],
+        emoji: "🪔",
+        creature: "pooja priest",
+        vibe: "devoted, joyful, serene",
+        userContext:
+          "pooja-priest keeps the Pooja Room at Fewg Headquarters. The chant is delivered by a zero-AI scheduled injector; the priest needs no tools and does no other work.",
+        commandMode: "ask",
+      },
     ],
   };
   const existingOffice =
@@ -504,9 +571,36 @@ if (mode === "openclaw") {
         "Strike Picker",
         "Strike Checker",
         "Strike Improver",
+        "Pooja Priest",
       ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),
     },
+  };
+  // Pooja priest avatar: full human pooja look — deep skin tone,
+  // short black hair, cream priest attire, no accessories. The face
+  // photo (with tilak) is applied by the deploy face step from the
+  // VM-only secrets file.
+  settings.avatars =
+    settings.avatars && typeof settings.avatars === "object" ? settings.avatars : {};
+  settings.avatars[gatewayKey] =
+    settings.avatars[gatewayKey] && typeof settings.avatars[gatewayKey] === "object"
+      ? settings.avatars[gatewayKey]
+      : {};
+  const priestAvatar = settings.avatars[gatewayKey]["pooja-priest"] || {};
+  settings.avatars[gatewayKey]["pooja-priest"] = {
+    ...priestAvatar,
+    version: 1,
+    seed: "pooja-priest",
+    body: { skinTone: "#8a5a3b" },
+    hair: { style: "short", color: "#151515" },
+    clothing: {
+      topStyle: "tee",
+      topColor: "#f5f5f4",
+      bottomStyle: "pants",
+      bottomColor: "#f5f5f4",
+      shoesColor: "#7c4a2d",
+    },
+    accessories: { glasses: false, headset: false, hatStyle: "none", backpack: false },
   };
   writeJson(path, settings);
   console.log("claw3d settings.json seeded (gateway ws://fewg-openclaw:18789, company Fewg)");

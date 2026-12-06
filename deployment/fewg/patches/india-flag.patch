@@ -1,0 +1,95 @@
+FEWG build-time patch: fly the Indian national flag (tricolour
+with Ashoka Chakra) on the local office flagpole instead of the
+upstream USA flag. Applied in Dockerfile.fewg; the repository copy
+of upstream source stays untouched. If upstream environment.tsx
+drifts, the build fails loudly instead of silently keeping the
+old flag.
+--- a/src/features/retro-office/scene/environment.tsx	2026-12-06 09:32:18.094923497 +0530
++++ b/src/features/retro-office/scene/environment.tsx	2026-12-06 09:32:18.129609080 +0530
+@@ -60,52 +60,41 @@
+   );
+ }
+ 
+-function UsaFlagArt() {
++function IndiaFlagArt() {
+   const flagWidth = 0.52;
+   const flagHeight = 0.3;
+-  const stripeHeight = flagHeight / 13;
+-  const cantonWidth = flagWidth * 0.4;
+-  const cantonHeight = stripeHeight * 7;
++  const bandHeight = flagHeight / 3;
++  const chakraRadius = 0.042;
+ 
+   return (
+     <>
+-      {Array.from({ length: 13 }).map((_, index) => (
++      {["#ff9933", "#ffffff", "#138808"].map((color, index) => (
+         <mesh
+-          key={`usa-stripe-${index}`}
+-          position={[0, flagHeight / 2 - stripeHeight / 2 - index * stripeHeight, 0]}
++          key={`india-band-${index}`}
++          position={[0, flagHeight / 2 - bandHeight / 2 - index * bandHeight, 0]}
+         >
+-          <planeGeometry args={[flagWidth, stripeHeight]} />
+-          <meshBasicMaterial
+-            color={index % 2 === 0 ? "#b22234" : "#ffffff"}
+-            side={2}
+-          />
++          <planeGeometry args={[flagWidth, bandHeight]} />
++          <meshBasicMaterial color={color} side={2} />
+         </mesh>
+       ))}
+-      <mesh
+-        position={[
+-          -flagWidth / 2 + cantonWidth / 2,
+-          flagHeight / 2 - cantonHeight / 2,
+-          0.001,
+-        ]}
+-      >
+-        <planeGeometry args={[cantonWidth, cantonHeight]} />
+-        <meshBasicMaterial color="#3c3b6e" side={2} />
++      <mesh position={[0, 0, 0.001]}>
++        <ringGeometry args={[chakraRadius - 0.006, chakraRadius, 32]} />
++        <meshBasicMaterial color="#000080" side={2} />
++      </mesh>
++      {Array.from({ length: 24 }).map((_, index) => (
++        <mesh
++          key={`india-chakra-spoke-${index}`}
++          position={[0, 0, 0.001]}
++          rotation={[0, 0, (index * Math.PI) / 12]}
++        >
++          <planeGeometry args={[0.0035, chakraRadius * 2 - 0.008]} />
++          <meshBasicMaterial color="#000080" side={2} />
++        </mesh>
++      ))}
++      <mesh position={[0, 0, 0.002]}>
++        <circleGeometry args={[0.007, 16]} />
++        <meshBasicMaterial color="#000080" side={2} />
+       </mesh>
+-      {Array.from({ length: 5 }).map((_, row) =>
+-        Array.from({ length: 6 }).map((__, column) => (
+-          <mesh
+-            key={`usa-star-${row}-${column}`}
+-            position={[
+-              -flagWidth / 2 + 0.04 + column * 0.025,
+-              flagHeight / 2 - 0.03 - row * 0.035,
+-              0.002,
+-            ]}
+-          >
+-            <circleGeometry args={[0.0045, 6]} />
+-            <meshBasicMaterial color="#ffffff" side={2} />
+-          </mesh>
+-        )),
+-      )}
+     </>
+   );
+ }
+@@ -714,7 +703,7 @@
+       <OfficeFlagPole
+         position={localFlagPolePosition}
+         rotY={0.32}
+-        art={<UsaFlagArt />}
++        art={<IndiaFlagArt />}
+       />
+       {showRemoteOffice ? (
+         <OfficeFlagPole
