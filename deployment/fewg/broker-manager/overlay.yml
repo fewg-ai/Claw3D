@@ -1,0 +1,8 @@
+services:
+  fewg-openclaw:
+    volumes:
+      - type: bind
+        source: ${BROKER_PLUGIN_RELEASE:?reviewed broker plugin directory required}
+        target: /opt/fewg/broker-market
+        read_only: true
+        bind: {create_host_path: false}

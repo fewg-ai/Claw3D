@@ -21,10 +21,11 @@ if [ "${disk_used:-0}" -ge 85 ]; then
   docker image prune -f >/dev/null 2>&1 || true
 fi
 
-# Safety net: bring the stack up if any service is down.
-if "${COMPOSE[@]}" ps --format '{{.State}}' 2>/dev/null | grep -qv '^running$'; then
-  printf '%s ALERT a service is not running; running compose up\n' "$STAMP" >>"$LOG"
-  "${COMPOSE[@]}" up -d >>"$LOG" 2>&1 || true
+# Restart the deployed containers; never recreate a gateway from just the base
+# Compose file and silently drop an enrolled office's read-only plugin mount.
+if "${COMPOSE[@]}" ps --all --format '{{.State}}' 2>/dev/null | grep -qv '^running$'; then
+  "${COMPOSE[@]}" start >>"$LOG" 2>&1 ||
+    printf '%s ALERT could not restart the deployed stack; use reviewed deploy\n' "$STAMP" >>"$LOG"
 fi
 
 # Settings guard: Studio settings are shared server-side. If the
@@ -36,6 +37,15 @@ settings_ok() {
 }
 if ! settings_ok; then
   printf '%s ALERT studio settings drifted; re-seeding gateway/company settings\n' "$STAMP" >>"$LOG"
+  if ! broker_flag="$("${COMPOSE[@]}" exec -T fewg-openclaw node -e '
+    const fs = require("node:fs");
+    const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json"));
+    const on = !!c.agents?.entries?.["broker-manager"];
+    if (on !== fs.existsSync("/opt/fewg/broker-market/index.js")) process.exit(1);
+    process.stdout.write(on ? "1" : "0");')"; then
+    printf '%s ALERT cannot verify deployed Broker Manager enrollment; not reseeding Studio\n' "$STAMP" >>"$LOG"
+    exit 1
+  fi
   while IFS='=' read -r env_key env_value || [ -n "$env_key" ]; do
     if [ "$env_key" = "OPENCLAW_GATEWAY_TOKEN" ]; then
       env_value="${env_value%\"}"; env_value="${env_value#\"}"
@@ -43,7 +53,7 @@ if ! settings_ok; then
       export OPENCLAW_GATEWAY_TOKEN="$env_value"
     fi
   done < "$DEPLOY_DIR/.env"
-  "${COMPOSE[@]}" run --rm --no-deps -e OPENCLAW_GATEWAY_TOKEN -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" --entrypoint node fewg-claw3d /fewg-scripts/seed-config.mjs claw3d >>"$LOG" 2>&1 || true
+  "${COMPOSE[@]}" run --rm --no-deps -e OPENCLAW_GATEWAY_TOKEN -e "FEWG_BROKER_MANAGER=$broker_flag" -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" --entrypoint node fewg-claw3d /fewg-scripts/seed-config.mjs claw3d >>"$LOG" 2>&1 || { printf '%s ALERT Studio reseed failed\n' "$STAMP" >>"$LOG"; exit 1; }
   "${COMPOSE[@]}" restart fewg-claw3d >>"$LOG" 2>&1 || true
   if settings_ok; then
     printf '%s studio settings restored (gateway ws://fewg-openclaw:18789, company Fewg)\n' "$STAMP" >>"$LOG"

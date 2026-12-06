@@ -13,8 +13,12 @@ import {
   copyFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { brokerWorkspace, configureBroker, deskId, studioRole } from "./broker-desk.mjs";
 
 const mode = process.argv[2];
+const brokerFlag = process.env.FEWG_BROKER_MANAGER ?? "0";
+if (!["0", "1"].includes(brokerFlag)) throw new Error("FEWG_BROKER_MANAGER must be 0 or 1");
+const brokerEnabled = brokerFlag === "1";
 const gatewayToken = process.env.OPENCLAW_GATEWAY_TOKEN || "";
 if (!gatewayToken) {
   console.error("OPENCLAW_GATEWAY_TOKEN is required");
@@ -106,6 +110,12 @@ if (mode === "openclaw") {
       // must also be deleted if a previous seed wrote it.
     },
   };
+  // A fresh multi-agent roster needs an explicit owner on the pinned gateway.
+  // Preserve an operator's existing ownership policy or legacy default agent.
+  if (!config.agents.ownership && !Object.values(config.agents.entries ?? {}).some(a => a.default === true)) {
+    config.agents.ownership = "explicit";
+    config.agents.defaults.systemAgent ??= { agentId: "main" };
+  }
   delete config.agents.defaults.heartbeat;
   if (config.gateway && config.gateway.controlUi) {
     delete config.gateway.controlUi.allowInsecureAuth;
@@ -247,6 +257,7 @@ if (mode === "openclaw") {
       skills: [],
     },
   };
+  configureBroker(config, brokerEnabled);
   writeJson(path, config);
 
   // Exec approvals: pop-amma runs df (and only df) without prompts;
@@ -318,11 +329,14 @@ if (mode === "openclaw") {
     ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
     ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
     ["pooja-priest", "/home/node/.openclaw/workspace-pooja-priest"],
+    ...(brokerEnabled ? [[deskId, brokerWorkspace]] : []),
   ]) {
     const agentSrc = `/fewg-agents/${agentId}`;
     if (existsSync(agentSrc)) {
       copyTree(agentSrc, workspace);
       console.log(`${agentId} workspace files seeded`);
+    } else if (agentId === deskId) {
+      throw new Error("Broker Manager instructions missing from deployment package");
     } else {
       console.log(`${agentId} workspace source not mounted; skipping copy`);
     }
@@ -543,6 +557,7 @@ if (mode === "openclaw") {
       },
     ],
   };
+  if (brokerEnabled) fewgCompanyPlan.roles.push(studioRole);
   const existingOffice =
     settings.office && typeof settings.office === "object" ? settings.office : {};
   const officeByGateway = Object.fromEntries(
@@ -568,6 +583,7 @@ if (mode === "openclaw") {
         "Strike Checker",
         "Strike Improver",
         "Pooja Priest",
+        ...(brokerEnabled ? [studioRole.title] : []),
       ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),
     },

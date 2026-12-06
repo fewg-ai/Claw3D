@@ -27,12 +27,12 @@ jobs:
         run: |
           pip install --quiet yamllint
           yamllint -d '{extends: relaxed, rules: {line-length: disable}}' \
-            deployment/fewg/compose.yml deployment/fewg/backtest/*.yml .github/workflows/fewg-ci.yml \
+            deployment/fewg/compose.yml deployment/fewg/backtest/*.yml deployment/fewg/broker-manager/overlay.yml .github/workflows/fewg-ci.yml \
             .github/workflows/fewg-deploy.yml .github/workflows/fewg-rollback.yml \
             .github/workflows/fewg-backtest-office.yml
 
       - name: Shellcheck deployment scripts
-        run: shellcheck deployment/fewg/scripts/*.sh deployment/fewg/backtest/*.sh deployment/fewg/backtest/tests/*.sh
+        run: shellcheck deployment/fewg/scripts/*.sh deployment/fewg/backtest/*.sh deployment/fewg/backtest/tests/*.sh deployment/fewg/broker-manager/tests/*.sh
 
       - name: Validate Compose configuration
         env:
@@ -51,12 +51,23 @@ jobs:
             -f deployment/fewg/compose.yml -f deployment/fewg/backtest/studio.overlay.yml config --quiet
           BACKTEST_OPENCLAW_DIGEST="sha256:$(printf '%064d' 0)" docker compose --env-file /dev/null \
             -f deployment/fewg/backtest/compose.yml --profile backtest config --quiet
+          BROKER_PLUGIN_RELEASE="$PWD/deployment/fewg/broker-manager" docker compose \
+            -f deployment/fewg/compose.yml -f deployment/fewg/broker-manager/overlay.yml config --quiet
 
       - name: Validate isolated replay scripts, gateway registration and local command delivery
         run: |
           python3 -B deployment/fewg/backtest/tests/test_scripts.py
           bash deployment/fewg/backtest/tests/gateway-image.sh
           bash deployment/fewg/backtest/tests/gateway-chat.sh
+
+      - name: Verify Production Broker Manager in a plain chat on the pinned gateway
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -v "$PWD/deployment/fewg/broker-manager:/ci-broker:ro" --entrypoint node \
+            ghcr.io/openclaw/openclaw@sha256:f9b7242693175e4f78ebc2e2a8d531ab774b8e1ec8acdd0859c4c9b166ff90f4 \
+            --test /ci-broker/tests/tool.test.mjs
+          bash deployment/fewg/broker-manager/tests/gateway-chat.sh default
+          bash deployment/fewg/broker-manager/tests/gateway-chat.sh direct
 
       - name: Check no secrets are committed
         run: |

@@ -24,6 +24,38 @@ tail -n 50 /opt/fewg/claw3d/monitor.log
   `docker logs fewg-reverse-proxy`.
 - Logs rotate at 10 MB × 3 files per container.
 
+## Production Broker Manager (opt-in)
+
+The Broker Manager answers current NIFTY questions. The model interprets the
+question; its market-data tool calls the internal Strike engine. Only the
+host-side Dhan REST bridge handles broker credentials. A strike answer is a
+dated **paper** result from the existing Picker and independent Checker. CE
+and PE may differ or have no candidate. Publication stays `WITHHELD`.
+There are no orders, accounts, historical queries or background polling.
+
+1. Deploy the reviewed Strike department first. After any automatic
+   `offline_replay` deploy, manually run **Strike Deploy** for `production` /
+   `dhan_readonly` on the reviewed main revision. Verify the existing bridge,
+   profile and private socket. No new Dhan files or grants are needed.
+2. Confirm the HQ gateway's approved model account can use the **OpenClaw**
+   runtime with `openai/gpt-6-luna` and tool calling on the intended billing
+   route. The desk has no model fallback. Do not grant shell or admin access,
+   copy Dhan credentials, or switch billing routes to make a chat succeed.
+3. Keep `FEWG_BROKER_MANAGER` unset or `0` until both reviews and required
+   checks pass. Set `FEWG_BROKER_MANAGER=1` in the existing mode-0600 platform
+   environment file and run **FEWG Deploy** on the reviewed main revision.
+   Check the HQ roster, Studio and smoke output. Do not deploy the Backtest
+   gateway for this change.
+4. In a **new, signed-in Production** chat ask “What is the NIFTY spot and
+   when was it fetched?” During an eligible session expect index points and a
+   REST receipt time; outside the session expect a refusal without a price.
+   Test expiry, one exact option, and a checked paper pick. A prior receipt,
+   direct engine call or green no-broker smoke is not live chat evidence.
+5. To remove the desk, set the flag to `0` and redeploy the reviewed platform.
+   Check it is absent from HQ and Backtest; the existing Production Picker and
+   recorded history are not removed. An image rollback requires a bundle with
+   matching enrollment and plugin/instruction fingerprint.
+
 ## Backups and restore
 
 Daily 02:30 Asia/Kolkata, `backup.sh` archives the OpenClaw config,
