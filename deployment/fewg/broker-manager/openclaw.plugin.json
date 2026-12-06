@@ -1,0 +1,7 @@
+{
+  "id": "fewg-broker-market",
+  "name": "Fewg read-only NIFTY market data",
+  "activation": { "onStartup": true },
+  "contracts": { "tools": ["fewg_broker_read"] },
+  "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
+}

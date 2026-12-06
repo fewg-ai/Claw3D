@@ -153,6 +153,34 @@ case "${FEWG_BACKTEST_OFFICE:-0}" in
     ;;
   *) fail "FEWG_BACKTEST_OFFICE must be 0 or 1" ;;
 esac
+broker_release=off
+case "${FEWG_BROKER_MANAGER:-0}" in
+  0) ;;
+  1)
+    # A bind mount into the replaceable deployment tree goes stale on redeploy.
+    broker_src="$DEPLOY_DIR/broker-manager"
+    broker_release="$(cd "$DEPLOY_DIR" && sha256sum broker-manager/index.js broker-manager/openclaw.plugin.json agents/broker-manager/AGENTS.md | sha256sum | cut -d' ' -f1)"
+    install -d -m 0700 "$DEPLOY_DIR/releases"
+    export BROKER_PLUGIN_RELEASE="$DEPLOY_DIR/releases/broker-plugins/$broker_release"
+    if [[ ! -d "$BROKER_PLUGIN_RELEASE" ]]; then
+      sudo install -d -m 0755 "$BROKER_PLUGIN_RELEASE"
+      sudo install -m 0444 "$broker_src/index.js" "$broker_src/openclaw.plugin.json" "$BROKER_PLUGIN_RELEASE/"
+    fi
+    if ! cmp -s "$broker_src/index.js" "$BROKER_PLUGIN_RELEASE/index.js" ||
+       ! cmp -s "$broker_src/openclaw.plugin.json" "$BROKER_PLUGIN_RELEASE/openclaw.plugin.json"; then
+      fail "broker plugin release does not match reviewed sources"
+    fi
+    COMPOSE+=(-f "$broker_src/overlay.yml")
+    ;;
+  *) fail "FEWG_BROKER_MANAGER must be 0 or 1" ;;
+esac
+if [ "$DEPLOY_MODE" = "rollback" ]; then
+  python3 - "$BUNDLE_DIR/bundle.json" "$broker_release" <<'PY' || fail "Broker Manager flag or code differs from the target bundle; select a matching release"
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    sys.exit(0 if json.load(f).get("broker_desk_release", "off") == sys.argv[2] else 1)
+PY
+fi
 "${COMPOSE[@]}" config --quiet
 log "compose configuration valid"
 
@@ -210,6 +238,7 @@ prep_volume fewg-claw3d-caddy-config 0:0 755 "/mnt"
 "${COMPOSE[@]}" run --rm --no-deps \
   -e OPENCLAW_GATEWAY_TOKEN \
   -e STUDIO_ACCESS_TOKEN \
+  -e "FEWG_BROKER_MANAGER=${FEWG_BROKER_MANAGER:-0}" \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
   -v "$DEPLOY_DIR/agents:/fewg-agents:ro" \
   --entrypoint node fewg-openclaw /fewg-scripts/seed-config.mjs openclaw
@@ -223,6 +252,7 @@ prep_volume fewg-claw3d-caddy-config 0:0 755 "/mnt"
 # seeded settings); pass it explicitly for the seed run only.
 "${COMPOSE[@]}" run --rm --no-deps \
   -e OPENCLAW_GATEWAY_TOKEN \
+  -e "FEWG_BROKER_MANAGER=${FEWG_BROKER_MANAGER:-0}" \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
   --entrypoint node fewg-claw3d /fewg-scripts/seed-config.mjs claw3d
 if [[ ${FEWG_BACKTEST_OFFICE:-0} == 1 ]]; then
@@ -408,7 +438,7 @@ for spec in \
     log "bundle: $name not present in $container (skipped)"
   fi
 done
-python3 - "$BUNDLE_DIR/bundle.json" "$CLAW3D_IMAGE_TAG" "${GITHUB_SHA:-manual}" "$BUNDLE_DIR/config" <<'PYEOF'
+python3 - "$BUNDLE_DIR/bundle.json" "$CLAW3D_IMAGE_TAG" "${GITHUB_SHA:-manual}" "$BUNDLE_DIR/config" "$broker_release" <<'PYEOF'
 import hashlib, json, os, subprocess, sys
 path, tag, commit, config_dir = sys.argv[1:5]
 def digest(image, container=None):
@@ -431,7 +461,7 @@ config = {}
 for name in sorted(os.listdir(config_dir)):
     with open(os.path.join(config_dir, name), "rb") as fh:
         config[name] = hashlib.sha256(fh.read()).hexdigest()
-bundle = {"claw3d_tag": tag, "commit": commit,
+bundle = {"claw3d_tag": tag, "commit": commit, "broker_desk_release": sys.argv[5],
           "claw3d_digest": digest(f"ghcr.io/fewg-ai/claw3d:{tag}", "fewg-claw3d"),
           "openclaw_digest": digest("ghcr.io/openclaw/openclaw:2026.12.2", "fewg-openclaw"),
           "config_sha256": config}

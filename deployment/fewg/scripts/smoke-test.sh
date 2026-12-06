@@ -171,6 +171,29 @@ else
   fail "gateway agents list does not include all Strike agents and pooja-priest"
 fi
 
+# Check the optional HQ desk without a provider or broker request.
+if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
+const fs = require("node:fs");
+const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json"));
+const a = c.agents?.entries?.["broker-manager"], p = c.plugins?.entries?.["fewg-broker-market"];
+const on = process.argv[1] === "1";
+const mounted = fs.existsSync("/opt/fewg/broker-market/index.js");
+if (on ? (!a || !p?.enabled || !mounted || a.skills?.length !== 0 ||
+  JSON.stringify(a.tools?.alsoAllow) !== JSON.stringify(["fewg_broker_read"]) ||
+  a.models?.[a.model?.primary]?.agentRuntime?.id !== "openclaw" ||
+  !a.tools?.deny?.includes("exec") || !fs.existsSync(a.workspace + "/AGENTS.md")) : (a || p || mounted)) process.exit(1);
+' "${FEWG_BROKER_MANAGER:-0}" &&
+   "${COMPOSE[@]}" exec -T fewg-claw3d node -e '
+const s = JSON.parse(require("node:fs").readFileSync("/data/openclaw/claw3d/settings.json"));
+const office = s.office["ws://fewg-openclaw:18789"];
+const count = JSON.parse(office.companyPlanJson).roles.filter(r => r.id === "broker-manager").length;
+if (count !== Number(process.argv[1])) process.exit(1);
+' "${FEWG_BROKER_MANAGER:-0}"; then
+  pass "Production Broker Manager matches opt-in setting (no external calls)"
+else
+  fail "Broker Manager registration, tools or mount do not match opt-in setting"
+fi
+
 # 12. Strike workspace files seeded (recursive copy proof). The
 # single-quoted script expands in the container shell, not here.
 # shellcheck disable=SC2016
