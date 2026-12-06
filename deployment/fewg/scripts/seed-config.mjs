@@ -272,7 +272,11 @@ if (mode === "openclaw") {
         id,
         {
           ...((approvals.agents || {})[id] || {}),
-          mode: "full",
+          // approvals file schema uses security/ask (mode is
+          // rejected by approvals.set); full+off matches the
+          // gateway config exec mode full.
+          security: "full",
+          ask: "off",
           allowlist: id === "strike-picker"
             ? [
                 { pattern: `python3 skills/${skillKey}/scripts/run.py --now` },

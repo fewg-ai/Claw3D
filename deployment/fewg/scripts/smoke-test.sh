@@ -219,7 +219,7 @@ const expect = {
 };
 for (const [id, patterns] of Object.entries(expect)) {
   const e = a.agents?.[id];
-  if (!e || e.mode !== "full") process.exit(1);
+  if (!e || e.security !== "full" || e.ask !== "off") process.exit(1);
   const actual = (e.allowlist || []).map((x) => x.pattern);
   if (JSON.stringify(actual) !== JSON.stringify(patterns)) process.exit(1);
 }
