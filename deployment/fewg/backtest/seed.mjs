@@ -78,7 +78,12 @@ export function seedGateway(dir, emailText) {
       auth: {
         mode: "trusted-proxy",
         trustedProxy: { userHeader: "x-auth-request-email", allowUsers: users, requiredHeaders: ["x-forwarded-proto"] },
-        identityScopes: Object.fromEntries(users.map(user => [user, ["operator.read", "operator.write"]])),
+        // Same operator scopes as HQ: Codex harness client-requests
+        // (workspace routing discovery, exec.approvals.get) require
+        // operator.admin; read/write-only scopes fail chat turns with
+        // "workspace routing discovery failed" (observed 2026-12-06).
+        // Office isolation is enforced by networks/data, not identity.
+        identityScopes: Object.fromEntries(users.map(user => [user, ["operator.admin", "operator.approvals", "operator.pairing", "operator.read", "operator.write"]])),
       },
       controlUi: { allowedOrigins: ["http://fewg-openclaw-backtest:18789", "https://fewg.publicvm.com"] },
     },
