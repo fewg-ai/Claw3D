@@ -166,7 +166,7 @@ else
   docker network create --internal --subnet "$STRIKE_SUBNET" "$STRIKE_NETWORK" >/dev/null
   log "department network $STRIKE_NETWORK created (internal, $STRIKE_SUBNET)"
 fi
-prep_volume fewg-claw3d-openclaw-config 1000:1000 700 "/mnt/workspace /mnt/workspace-pop-amma /mnt/workspace-strike-picker /mnt/workspace-strike-checker /mnt/workspace-strike-improver /mnt/cron /mnt/agents/pop-amma/agent /mnt/agents/strike-picker/agent /mnt/agents/strike-checker/agent /mnt/agents/strike-improver/agent"
+prep_volume fewg-claw3d-openclaw-config 1000:1000 700 "/mnt/workspace /mnt/workspace-pop-amma /mnt/workspace-strike-picker /mnt/workspace-strike-checker /mnt/workspace-strike-improver /mnt/workspace-pooja-priest /mnt/cron /mnt/scripts /mnt/agents/pop-amma/agent /mnt/agents/strike-picker/agent /mnt/agents/strike-checker/agent /mnt/agents/strike-improver/agent /mnt/agents/pooja-priest/agent"
 prep_volume fewg-claw3d-openclaw-workspace 1000:1000 700 "/mnt"
 prep_volume fewg-claw3d-claw3d-data 1000:1000 755 "/mnt/openclaw"
 prep_volume fewg-claw3d-caddy-data 0:0 755 "/mnt"
@@ -174,6 +174,7 @@ prep_volume fewg-claw3d-caddy-config 0:0 755 "/mnt"
 # The gateway service env must not carry the token (trusted-proxy); pass it explicitly for the seed run only.
 "${COMPOSE[@]}" run --rm --no-deps \
   -e OPENCLAW_GATEWAY_TOKEN \
+  -e STUDIO_ACCESS_TOKEN \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
   -v "$DEPLOY_DIR/agents:/fewg-agents:ro" \
   --entrypoint node fewg-openclaw /fewg-scripts/seed-config.mjs openclaw
@@ -256,6 +257,19 @@ if [ -n "$disk_id" ]; then
     else
     log "pop-amma disk cron account binding deferred (Plus login pending?)"
     fi
+fi
+
+# Pooja chant: zero-AI command payload every 5 minutes. The script
+# injects the mantra into the priest session via the gateway's
+# chat.inject (totalTokens 0); no model turn runs.
+if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list 2>/dev/null | grep -q "pooja priest hanuman chant"; then
+  log "pooja chant cron already present"
+else
+  "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
+    --name "pooja priest hanuman chant" --cron "*/5 * * * *" --tz Asia/Kolkata \
+    --agent pooja-priest --session isolated \
+    --command "node /home/node/.openclaw/scripts/pooja-chant.mjs" >/dev/null
+  log "pooja chant cron created"
 fi
 
 # Zero idle tokens: disable the memory-core dreaming promotion job

@@ -113,11 +113,11 @@ fi
 
 # 9. Default company identity: Fewg is the seeded company and
 # pop-amma is recorded as its housekeeping employee agent.
-if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver"].every(id=>ids.includes(id))) process.exit(1); if (s.officeFloors?.strike?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.strike?.provider!=="openclaw") process.exit(1);' &&
+if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (s.officeFloors?.strike?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.strike?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.pooja?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.pooja?.provider!=="openclaw") process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
    "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "Employee agent of Fewg" /home/node/.openclaw/workspace-pop-amma/IDENTITY.md'; then
   pass "default company is Fewg with pop-amma and Strike department roles; Strike floor bound"
 else
-  fail "Fewg company identity, Strike roles, or Strike floor binding is missing"
+  fail "Fewg company identity, Strike/Pooja roles, floor bindings, or priest avatar is missing"
 fi
 
 # 10. Strike agent registration in gateway config: exactly the three
@@ -156,10 +156,11 @@ agents_json="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs agents li
 if contains "$agents_json" '"strike-picker"' &&
    contains "$agents_json" '"strike-checker"' &&
    contains "$agents_json" '"strike-improver"' &&
+   contains "$agents_json" '"pooja-priest"' &&
    contains "$agents_json" '"pop-amma"'; then
-  pass "gateway agents list includes strike-picker, strike-checker, strike-improver"
+  pass "gateway agents list includes strike-picker, strike-checker, strike-improver, pooja-priest"
 else
-  fail "gateway agents list does not include all Strike agents"
+  fail "gateway agents list does not include all Strike agents and pooja-priest"
 fi
 
 # 12. Strike workspace files seeded (recursive copy proof). The
@@ -276,6 +277,39 @@ elif contains "$picker_out" '"engine_unavailable"' &&
 else
   fail "Strike agent fixture invocations did not return expected verdicts"
   printf 'picker: %s\nchecker: %s\nunknown: %s\nimprover: %s\n' "$picker_out" "$checker_out" "$unknown_out" "$improver_out" >&2
+fi
+
+# 17. Pooja priest: workspace seeded, no exec grant, chant cron is a
+# zero-AI command payload, and a chant injection lands with
+# totalTokens 0.
+if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
+test -f /home/node/.openclaw/workspace-pooja-priest/IDENTITY.md &&
+test -f /home/node/.openclaw/workspace-pooja-priest/AGENTS.md &&
+test -f /home/node/.openclaw/workspace-pooja-priest/SOUL.md &&
+grep -q "Om Hanumate Namah" /home/node/.openclaw/workspace-pooja-priest/AGENTS.md &&
+test -f /home/node/.openclaw/scripts/pooja-chant.mjs &&
+test -f /home/node/.openclaw/studio-access-token
+' && "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
+const fs = require("fs");
+const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
+const e = c.agents?.entries?.["pooja-priest"];
+if (!e) process.exit(1);
+const allow = e.tools?.alsoAllow || [];
+if (allow.includes("exec")) process.exit(1);
+if (JSON.stringify(e.skills) !== JSON.stringify([])) process.exit(1);
+'; then
+  pass "pooja-priest workspace seeded with no exec grant and no skills"
+else
+  fail "pooja-priest workspace or least-privilege registration is missing"
+fi
+
+chant_cron="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null || true)"
+if contains "$chant_cron" "pooja priest hanuman chant" &&
+   "${COMPOSE[@]}" exec -T fewg-openclaw node /home/node/.openclaw/scripts/pooja-chant.mjs >/dev/null 2>&1 &&
+   "${COMPOSE[@]}" exec -T fewg-openclaw node /home/node/.openclaw/scripts/pooja-chant.mjs --verify >/dev/null 2>&1; then
+  pass "pooja chant cron present; zero-AI chant injected and verified (totalTokens 0)"
+else
+  fail "pooja chant cron or zero-AI chant injection failed"
 fi
 
 if [ "$FAILURES" -gt 0 ]; then
