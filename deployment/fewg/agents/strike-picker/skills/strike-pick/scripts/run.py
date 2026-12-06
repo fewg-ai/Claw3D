@@ -8,6 +8,7 @@ service first. Output is diagnostic and always non-publishable; a
 candidate is never an order.
 
 Usage:
+  python3 skills/strike-pick/scripts/run.py --now
   python3 skills/strike-pick/scripts/run.py --input <snapshot.json> \
       --mode REPLAY --decision-time <ISO-8601 with timezone> [--output <file>]
 
@@ -42,10 +43,10 @@ def load_local_json(path_value: str) -> dict:
     return document
 
 
-def invoke(payload: dict) -> tuple[int, dict]:
+def invoke(payload: dict, *, now: bool = False) -> tuple[int, dict]:
     body = json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
-        f"{ENGINE_URL}/invoke",
+        f"{ENGINE_URL}/{'pick-now' if now else 'invoke'}",
         data=body,
         headers={"Content-Type": "application/json"},
         method="POST",
@@ -59,24 +60,29 @@ def invoke(payload: dict) -> tuple[int, dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="strike-pick")
-    parser.add_argument("--input", required=True, help="explicit local snapshot JSON")
-    parser.add_argument("--mode", default="REPLAY", help="offline evaluation mode")
-    parser.add_argument("--decision-time", required=True, help="timezone-aware ISO-8601")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--input", help="explicit local replay snapshot JSON")
+    source.add_argument("--now", action="store_true", help="read-only NIFTY lookup using server time")
+    parser.add_argument("--mode", help="offline evaluation mode (defaults to REPLAY)")
+    parser.add_argument("--decision-time", help="timezone-aware ISO-8601 (replay only)")
     parser.add_argument("--output", help="optional path to also write the JSON result")
     args = parser.parse_args(argv)
+    if args.now:
+        if args.mode or args.decision_time:
+            parser.error("--now uses server mode and time")
+        payload = {}
+    else:
+        if not args.decision_time:
+            parser.error("--input requires --decision-time")
+        try:
+            document = load_local_json(args.input)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"status": "blocked", "reason": "invalid_input", "detail": str(exc), "publishable": False, "modelCalls": 0, "tokenUsage": 0}, sort_keys=True))
+            return 3
+        payload = {"skill": ENGINE_SKILL, "mode": args.mode or "REPLAY",
+                   "decision_time": args.decision_time, "input_document": document}
     try:
-        document = load_local_json(args.input)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        print(json.dumps({"status": "blocked", "reason": "invalid_input", "detail": str(exc), "publishable": False, "modelCalls": 0, "tokenUsage": 0}, sort_keys=True))
-        return 3
-    payload = {
-        "skill": ENGINE_SKILL,
-        "mode": args.mode,
-        "decision_time": args.decision_time,
-        "input_document": document,
-    }
-    try:
-        status, result = invoke(payload)
+        status, result = invoke(payload, now=args.now)
     except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
         print(json.dumps({"status": "blocked", "reason": "engine_unavailable", "detail": str(exc), "publishable": False, "modelCalls": 0, "tokenUsage": 0}, sort_keys=True))
         return 5

@@ -1,0 +1,6 @@
+{
+  "id": "fewg-recorded-replay",
+  "name": "Fewg recorded replay",
+  "activation": { "onStartup": true, "onCommands": ["replay"] },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}

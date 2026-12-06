@@ -1,0 +1,428 @@
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -62,12 +62,27 @@
+   turbopack: {
+     root: path.resolve(__dirname),
+   },
++  async rewrites() {
++    return [
++      { source: "/office-assets/backtest-fonts/codepoint-index/:plane/:block", destination: "/office-assets/backtest-fonts/coverage.json" },
++      { source: "/office-assets/backtest-fonts/font-files/latin/sans-serif.normal.400.woff", destination: "/office-assets/backtest-fonts/kenpixel.ttf" },
++    ];
++  },
+   async headers() {
+     return [
+       {
+         source: "/:path*",
+         headers: securityHeaders,
+       },
++      {
++        source: "/office/backtest",
++        headers: securityHeaders.map((header) => header.key !== "Content-Security-Policy" ? header : {
++          ...header,
++          // Unscoped Studio auxiliary APIs must not act on HQ from this page.
++          value: header.value.replace("connect-src 'self' ws: wss: http: https:",
++            "connect-src https://fewg.publicvm.com/office-assets/ https://fewg.publicvm.com/_next/static/ https://fewg.publicvm.com/api/backtest/studio wss://fewg.publicvm.com/api/gateway/backtest/ws"),
++        }),
++      },
+     ];
+   },
+ };
+--- a/server/gateway-proxy.js
++++ b/server/gateway-proxy.js
+@@ -170,6 +170,7 @@
+ function createGatewayProxy(options) {
+   const {
+     loadUpstreamSettings,
++    allowUpstream = isUpstreamAllowed,
+     allowWs = (req) => resolvePathname(req.url) === "/api/gateway/ws",
+     log = () => {},
+     logError = (msg, err) => console.error(msg, err),
+@@ -349,7 +350,7 @@
+         return;
+       }
+ 
+-      if (!isUpstreamAllowed(upstreamUrl)) {
++      if (!allowUpstream(upstreamUrl)) {
+         pendingUpstreamSetupError = {
+           code: "studio.gateway_url_blocked",
+           message: "Upstream gateway URL is not in the allowed hosts list.",
+--- a/server/index.js
++++ b/server/index.js
+@@ -4,6 +4,7 @@
+ 
+ const { createAccessGate } = require("./access-gate");
+ const { createGatewayProxy } = require("./gateway-proxy");
++const backtest = require("./fewg-backtest");
+ const { assertPublicHostAllowed, resolveHosts } = require("./network-policy");
+ const { loadUpstreamGatewaySettings } = require("./studio-settings");
+ 
+@@ -102,9 +103,15 @@
+     verifyClient: (info) => accessGate.allowUpgrade(info.req),
+   });
+ 
++  const backtestProxy = backtest.createBacktestProxy(accessGate);
+   await app.prepare();
+   const handleUpgrade = app.getUpgradeHandler();
+   const handleServerUpgrade = (req, socket, head) => {
++    if (backtest.fromBacktestInterface(socket)) return socket.destroy();
++    if (resolvePathname(req.url) === backtest.ROUTE) {
++      backtestProxy.handleUpgrade(req, socket, head);
++      return;
++    }
+     if (resolvePathname(req.url) === "/api/gateway/ws") {
+       proxy.handleUpgrade(req, socket, head);
+       return;
+@@ -117,10 +124,12 @@
+   const createServer = () =>
+     useHttps
+       ? https.createServer(httpsCert, (req, res) => {
++          if (backtest.fromBacktestInterface(req.socket)) return req.socket.destroy();
+           if (accessGate.handleHttp(req, res)) return;
+           handle(req, res);
+         })
+       : http.createServer((req, res) => {
++          if (backtest.fromBacktestInterface(req.socket)) return req.socket.destroy();
+           if (accessGate.handleHttp(req, res)) return;
+           handle(req, res);
+         });
+--- a/src/app/office/page.tsx
++++ b/src/app/office/page.tsx
+@@ -4,6 +4,7 @@
+ import { OfficeScreen } from "@/features/office/screens/OfficeScreen";
+ 
+ const ENABLED_RE = /^(1|true|yes|on)$/i;
++export const dynamic = "force-dynamic";
+ 
+ const readDebugFlag = (value: string | undefined): boolean => {
+   const normalized = (value ?? "").trim();
+@@ -36,7 +37,7 @@
+   return (
+     <AgentStoreProvider>
+       <Suspense fallback={<OfficeLoadingFallback />}>
+-        <OfficeScreen showOpenClawConsole={showOpenClawConsole} />
++        <OfficeScreen showOpenClawConsole={showOpenClawConsole} offerBacktest={process.env.FEWG_BACKTEST_OFFICE === "1"} />
+       </Suspense>
+     </AgentStoreProvider>
+   );
+--- a/src/app/office/backtest/page.tsx
++++ b/src/app/office/backtest/page.tsx
+@@ -0,0 +1,10 @@
++import { notFound } from "next/navigation";
++import { AgentStoreProvider } from "@/features/agents/state/store";
++import { OfficeScreen } from "@/features/office/screens/OfficeScreen";
++
++export const dynamic = "force-dynamic";
++
++export default function BacktestOfficePage() {
++  if (process.env.FEWG_BACKTEST_OFFICE !== "1") notFound();
++  return <AgentStoreProvider><OfficeScreen showOpenClawConsole={false} offerBacktest backtest /></AgentStoreProvider>;
++}
+--- a/src/app/api/backtest/studio/route.ts
++++ b/src/app/api/backtest/studio/route.ts
+@@ -0,0 +1,35 @@
++import { NextResponse } from "next/server";
++import fs from "node:fs";
++import path from "node:path";
++import { resolveStudioSettingsPath } from "@/lib/studio/settings-store";
++import { mergeStudioSettings, normalizeStudioSettings, sanitizeStudioSettings, type StudioSettingsPatch } from "@/lib/studio/settings";
++
++export const dynamic = "force-dynamic";
++
++function scopedSettings(patch?: StudioSettingsPatch) {
++  if (process.env.FEWG_BACKTEST_OFFICE !== "1") return new Response(null, { status: 404 });
++  const file = path.join(path.dirname(resolveStudioSettingsPath()), "settings.backtest.json");
++  const settings = normalizeStudioSettings(JSON.parse(fs.readFileSync(file, "utf8")));
++  const url = settings.officeFloors["fewg-backtest"].gatewayUrl;
++  if (url !== "ws://fewg-openclaw-backtest:18789") throw new Error("Unregistered backtest floor");
++  // Identity/routing are owned by the seed, not by a client settings update.
++  const next = patch ? mergeStudioSettings(settings, {
++    avatars: patch.avatars, deskAssignments: patch.deskAssignments, focused: patch.focused,
++  }) : settings;
++  next.activeFloorId = "fewg-backtest";
++  next.gateway = { url, token: "", adapterType: "openclaw", profiles: { openclaw: { url, token: "" } } };
++  if (patch) fs.writeFileSync(file, JSON.stringify(next), { mode: 0o600 });
++  return NextResponse.json({ settings: sanitizeStudioSettings(next), localGatewayDefaults: null },
++    { headers: { "Cache-Control": "no-store" } });
++}
++
++export function GET() {
++  try { return scopedSettings(); } catch { return new Response("Backtest registration unavailable", { status: 503 }); }
++}
++
++export async function PUT(request: Request) {
++  let body;
++  try { body = await request.json(); } catch { return new Response(null, { status: 400 }); }
++  if (!body || typeof body !== "object" || Array.isArray(body)) return new Response(null, { status: 400 });
++  try { return scopedSettings(body); } catch { return new Response("Backtest registration unavailable", { status: 503 }); }
++}
+--- a/src/lib/office/backtest-path.ts
++++ b/src/lib/office/backtest-path.ts
+@@ -0,0 +1,3 @@
++// The socket is scoped to the document, not to mutable, shared gateway settings.
++export const inBacktestOffice = (): boolean =>
++  typeof window !== "undefined" && /^\/office\/backtest\/?$/.test(window.location.pathname);
+--- a/src/lib/office/floors.ts
++++ b/src/lib/office/floors.ts
+@@ -13,6 +13,7 @@
+   | "openclaw-ground"
+   | "housekeeping"
+   | "strike"
++  | "fewg-backtest"
+   | "pooja"
+   | "hermes-first"
+   | "local-runtime"
+@@ -82,6 +83,17 @@
+     runtimeProfileId: "openclaw-default",
+   },
+   {
++    id: "fewg-backtest",
++    label: "Fewg Backtest",
++    shortLabel: "Backtest",
++    provider: "openclaw",
++    kind: "runtime",
++    zone: "building",
++    enabled: true,
++    sortOrder: 18,
++    runtimeProfileId: "fewg-backtest",
++  },
++  {
+     id: "pooja",
+     label: "Pooja Room",
+     shortLabel: "Pooja",
+--- a/src/features/office/components/OfficeFloorNav.tsx
++++ b/src/features/office/components/OfficeFloorNav.tsx
+@@ -21,6 +21,8 @@
+   onSelectFloor: (floorId: FloorId) => void;
+   /** The currently selected adapter — controls which runtime floors are shown */
+   activeAdapterType?: FloorProvider | null;
++  offerBacktest?: boolean;
++  backtest?: boolean;
+ };
+ 
+ const PROVIDER_LABEL: Record<FloorProvider, string> = {
+@@ -98,8 +100,17 @@
+   floorRosterCache,
+   onSelectFloor,
+   activeAdapterType,
++  offerBacktest = false,
++  backtest = false,
+ }: OfficeFloorNavProps) {
+-  const availableFloors = listAvailableFloorsForAdapter(activeAdapterType ?? null);
++  const availableFloors = backtest
++    ? OFFICE_FLOORS.filter((floor) => floor.id === "fewg-backtest")
++    : listAvailableFloorsForAdapter(activeAdapterType ?? null)
++      .filter((floor) => floor.id !== "fewg-backtest" || offerBacktest);
++  const adjacent = (direction: 1 | -1) => {
++    const next = getAdjacentEnabledOfficeFloorId(activeFloorId, direction);
++    return next === "fewg-backtest" && !offerBacktest ? getAdjacentEnabledOfficeFloorId(next, direction) : next;
++  };
+   const buildingFloors = availableFloors.filter((f) => f.zone === "building");
+   const outsideFloors = availableFloors.filter((f) => f.zone === "outside");
+ 
+@@ -161,11 +172,11 @@
+         </button>
+         {!directoryCollapsed ? (
+           <div id="office-floor-directory-body">
+-            <div className="mt-3 flex items-center gap-2">
++            {backtest ? <a className="mt-3 block text-sm text-cyan-300" href="/office">Return to Fewg Headquarters</a> : <div className="mt-3 flex items-center gap-2">
+               <button
+                 type="button"
+                 className="rounded border border-amber-500/20 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-amber-100/80 transition-colors hover:border-amber-400/45 hover:text-amber-50"
+-                onClick={() => onSelectFloor(getAdjacentEnabledOfficeFloorId(activeFloor.id, -1))}
++                onClick={() => onSelectFloor(adjacent(-1))}
+                 aria-label="Switch to previous enabled floor"
+               >
+                 Prev
+@@ -173,12 +184,12 @@
+               <button
+                 type="button"
+                 className="rounded border border-amber-500/20 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-amber-100/80 transition-colors hover:border-amber-400/45 hover:text-amber-50"
+-                onClick={() => onSelectFloor(getAdjacentEnabledOfficeFloorId(activeFloor.id, 1))}
++                onClick={() => onSelectFloor(adjacent(1))}
+                 aria-label="Switch to next enabled floor"
+               >
+                 Next
+               </button>
+-            </div>
++            </div>}
+             <div className="mt-3 flex flex-col gap-2">
+               <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
+                 Building
+--- a/src/features/office/screens/OfficeScreen.tsx
++++ b/src/features/office/screens/OfficeScreen.tsx
+@@ -911,10 +911,14 @@
+ 
+ type OfficeScreenProps = {
+   showOpenClawConsole?: boolean;
++  offerBacktest?: boolean;
++  backtest?: boolean;
+ };
+ 
+ export function OfficeScreen({
+   showOpenClawConsole = true,
++  offerBacktest = false,
++  backtest = false,
+ }: OfficeScreenProps) {
+   // Patch Hermes Phase 2: avoid useSearchParams() at component root — it
+   // suspends during hydration in Next.js dev mode and keeps the parent
+@@ -1077,7 +1081,7 @@
+   const [deskAssignmentByDeskUid, setDeskAssignmentByDeskUid] = useState<
+     Record<string, string>
+   >({});
+-  const [activeFloorId, setActiveFloorId] = useState<FloorId>("lobby");
++  const [activeFloorId, setActiveFloorId] = useState<FloorId>(backtest ? "fewg-backtest" : "lobby");
+   const [pendingFloorRuntimeSwitch, setPendingFloorRuntimeSwitch] =
+     useState<PendingFloorRuntimeSwitch | null>(null);
+   const didAutoNavigateFromLobbyRef = useRef(false);
+@@ -1139,7 +1143,8 @@
+       try {
+         const settings = await settingsCoordinator.loadSettings({ maxAgeMs: 30_000 });
+         if (!settings || cancelled) return;
+-        setActiveFloorId(resolveStudioActiveFloorId(settings));
++        const saved = resolveStudioActiveFloorId(settings);
++        setActiveFloorId(backtest ? "fewg-backtest" : saved === "fewg-backtest" ? "lobby" : saved);
+       } catch (error) {
+         if (!cancelled) {
+           console.error("Failed to load active floor preference.", error);
+@@ -1149,7 +1154,7 @@
+     return () => {
+       cancelled = true;
+     };
+-  }, [settingsCoordinator]);
++  }, [settingsCoordinator, backtest]);
+ 
+   // Reset auto-navigate flag when disconnected so the next connection can navigate again.
+   useEffect(() => {
+@@ -1406,6 +1411,13 @@
+   );
+   const handleSelectFloor = useCallback(
+     async (floorId: FloorId) => {
++      // Crossing offices discards the old client, roster, chat state and
++      // reconnect timers. Never persist a gateway change to Headquarters.
++      if (floorId === "fewg-backtest" || backtest) {
++        if (floorId === "fewg-backtest" && !backtest && offerBacktest) window.location.assign("/office/backtest");
++        if (floorId !== "fewg-backtest" && backtest) window.location.assign("/office");
++        return;
++      }
+       const resolved = resolveActiveOfficeFloorId(floorId);
+       const floor = getOfficeFloor(resolved);
+       const targetRosterState = floorRosterCacheRef.current[resolved];
+@@ -1479,6 +1491,8 @@
+     },
+     [
+       adapterProfiles,
++      backtest,
++      offerBacktest,
+       focusLocalAgent,
+       gatewayUrl,
+       localGatewayDefaults,
+@@ -4711,6 +4725,8 @@
+       ) : null}
+       <OfficeFloorNav
+         activeFloorId={activeFloor.id}
++        offerBacktest={offerBacktest}
++        backtest={backtest}
+         floorRosterCache={floorRosterCache}
+         onSelectFloor={(floorId) => {
+           void handleSelectFloor(floorId);
+--- a/src/lib/gateway/proxy-url.ts
++++ b/src/lib/gateway/proxy-url.ts
+@@ -1,8 +1,10 @@
++import { inBacktestOffice } from "@/lib/office/backtest-path";
++
+ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+ 
+ export const resolveStudioProxyGatewayUrl = (upstreamGatewayUrl?: string): string => {
+   const raw = typeof upstreamGatewayUrl === "string" ? upstreamGatewayUrl.trim() : "";
+-  if (raw) {
++  if (raw && !inBacktestOffice()) {
+     try {
+       const parsed = new URL(raw);
+       if (LOOPBACK_HOSTS.has(parsed.hostname)) {
+@@ -15,6 +17,7 @@
+ 
+   const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+   const host = window.location.host;
+-  return `${protocol}://${host}/api/gateway/ws`;
++  const path = inBacktestOffice() ? "/api/gateway/backtest/ws" : "/api/gateway/ws";
++  return `${protocol}://${host}${path}`;
+ };
+ 
+--- a/src/lib/studio/coordinator.ts
++++ b/src/lib/studio/coordinator.ts
+@@ -1,4 +1,5 @@
+ import { fetchJson } from "@/lib/http";
++import { inBacktestOffice } from "@/lib/office/backtest-path";
+ import type { AgentAvatarProfile } from "@/lib/avatars/profile";
+ import type {
+   StudioAnalyticsPreferencePatch,
+@@ -514,13 +515,13 @@
+ }
+ 
+ export const fetchStudioSettings = async (): Promise<StudioSettingsResponse> => {
+-  return fetchJson<StudioSettingsResponse>("/api/studio", { cache: "no-store" });
++  return fetchJson<StudioSettingsResponse>(inBacktestOffice() ? "/api/backtest/studio" : "/api/studio", { cache: "no-store" });
+ };
+ 
+ export const updateStudioSettings = async (
+   patch: StudioSettingsPatch
+ ): Promise<StudioSettingsResponse> => {
+-  return fetchJson<StudioSettingsResponse>("/api/studio", {
++  return fetchJson<StudioSettingsResponse>(inBacktestOffice() ? "/api/backtest/studio" : "/api/studio", {
+     method: "PUT",
+     headers: { "Content-Type": "application/json" },
+     body: JSON.stringify(patch),
+--- a/src/lib/gateway/openclaw/GatewayBrowserClient.ts
++++ b/src/lib/gateway/openclaw/GatewayBrowserClient.ts
+@@ -507,7 +507,9 @@
+       isSecureContext,
+     });
+ 
+-    const scopes = ["operator.read", "operator.admin", "operator.approvals", "operator.pairing"];
++    const scopes = new URL(this.opts.url).pathname === "/api/gateway/backtest/ws"
++      ? ["operator.read", "operator.write"]
++      : ["operator.read", "operator.admin", "operator.approvals", "operator.pairing"];
+     const role = "operator";
+     const authScopeKey = normalizeAuthScope(this.opts.authScopeKey ?? this.opts.url);
+     let deviceIdentity: Awaited<ReturnType<typeof loadOrCreateDeviceIdentity>> | null = null;
+--- a/src/features/retro-office/RetroOffice3D.tsx
++++ b/src/features/retro-office/RetroOffice3D.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++import "./fewg-backtest-text";
+ import {
+   Pencil,
+   Check,
+@@ -5277,7 +5278,7 @@
+ 
+             {/* Environment lighting — async, wrapped in its own Suspense so floor stays visible. */}
+             <Suspense fallback={null}>
+-              <Environment preset="city" />
++              {storageNamespace !== "fewg-backtest" && <Environment preset="city" />}
+             </Suspense>
+ 
+             {/* Furniture models — each loads its GLB asynchronously. */}
+--- a/src/features/retro-office/fewg-backtest-text.js
++++ b/src/features/retro-office/fewg-backtest-text.js
+@@ -0,0 +1,11 @@
++import { configureTextBuilder } from "troika-three-text";
++import { inBacktestOffice } from "@/lib/office/backtest-path";
++
++// The default Unicode resolver uses a third-party CDN. An unresolved font
++// suspends the scene, so serve both the face and fallback map on this origin.
++if (inBacktestOffice()) {
++  configureTextBuilder({
++    defaultFontURL: "/office-assets/backtest-fonts/kenpixel.ttf",
++    unicodeFontsURL: window.location.origin + "/office-assets/backtest-fonts",
++  });
++}
+--- a/public/office-assets/backtest-fonts/coverage.json
++++ b/public/office-assets/backtest-fonts/coverage.json
+@@ -0,0 +1 @@
++[1,{}]
+--- a/public/office-assets/backtest-fonts/font-meta/latin.json
++++ b/public/office-assets/backtest-fonts/font-meta/latin.json
+@@ -0,0 +1 @@
++[1,{"id":"latin","ranges":"0-FF","typeforms":{"sans-serif":{"normal":[400]}}}]

@@ -118,6 +118,18 @@ while IFS='=' read -r env_key env_value || [ -n "$env_key" ]; do
               export "${env_key}=${env_value}"
               done < "$ENV_FILE"
 
+case "${FEWG_BACKTEST_OFFICE:-0}" in
+  0) ;;
+  1)
+    # Operator-prepared external networks; this deploy never starts the gateway or department.
+    bash "$DEPLOY_DIR/backtest/networks.sh" check
+    [[ ${BACKTEST_STUDIO_DIGEST:-} =~ ^sha256:[0-9a-f]{64}$ ]] || fail "Invalid BACKTEST_STUDIO_DIGEST"
+    release_digest="$(docker buildx imagetools inspect "ghcr.io/fewg-ai/claw3d:$CLAW3D_IMAGE_TAG" --format '{{.Manifest.Digest}}')"
+    [[ $release_digest == "$BACKTEST_STUDIO_DIGEST" ]] || fail "Studio digest does not match this platform release"
+    COMPOSE+=(-f "$DEPLOY_DIR/backtest/studio.overlay.yml")
+    ;;
+  *) fail "FEWG_BACKTEST_OFFICE must be 0 or 1" ;;
+esac
 "${COMPOSE[@]}" config --quiet
 log "compose configuration valid"
 
@@ -190,6 +202,10 @@ prep_volume fewg-claw3d-caddy-config 0:0 755 "/mnt"
   -e OPENCLAW_GATEWAY_TOKEN \
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
   --entrypoint node fewg-claw3d /fewg-scripts/seed-config.mjs claw3d
+if [[ ${FEWG_BACKTEST_OFFICE:-0} == 1 ]]; then
+  "${COMPOSE[@]}" run --rm --no-deps -v "$DEPLOY_DIR/backtest/seed.mjs:/fewg-backtest-seed.mjs:ro" \
+    --entrypoint node fewg-claw3d /fewg-backtest-seed.mjs studio
+fi
 log "gateway and studio configuration seeded"
 
 # Apply VM-only agent face photos (never in Git; the fork is public).

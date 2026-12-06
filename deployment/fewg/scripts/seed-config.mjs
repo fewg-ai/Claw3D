@@ -181,7 +181,8 @@ if (mode === "openclaw") {
         exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
       },
     },
-    // Strike Pickers department (offline/replay scope). Each agent is
+    // Strike Pickers department (replay by default; live lookup is
+    // controlled by the separate Dhan-readonly deployment profile). Each agent is
     // a thin office face over the deterministic fewg-strike-engine
     // service: one skill whose script invokes the engine, explicit
     // one-key skills allowlist (a missing skills field would allow
@@ -252,9 +253,9 @@ if (mode === "openclaw") {
       ask: "on-miss",
       allowlist: [{ pattern: "df *" }, { pattern: "df" }],
     },
-    // Each Strike agent may run exactly its own skill script; the
-    // pattern constrains the command prefix, and the scripts validate
-    // their inputs themselves. Anything else asks a human (on-miss).
+    // Strike Picker live lookup has one exact command. Replay stays
+    // available through bounded argument patterns; other agents keep
+    // their script-only allowlists. Anything else asks a human.
     ...Object.fromEntries(
       [
         ["strike-picker", "strike-pick"],
@@ -266,7 +267,13 @@ if (mode === "openclaw") {
           ...((approvals.agents || {})[id] || {}),
           security: "allowlist",
           ask: "on-miss",
-          allowlist: [{ pattern: `python3 skills/${skillKey}/scripts/run.py *` }],
+          allowlist: id === "strike-picker"
+            ? [
+                { pattern: `python3 skills/${skillKey}/scripts/run.py --now` },
+                { pattern: `python3 skills/${skillKey}/scripts/run.py --input * --mode REPLAY --decision-time *` },
+                { pattern: `python3 skills/${skillKey}/scripts/run.py --input * --mode REPLAY --decision-time * --output *` },
+              ]
+            : [{ pattern: `python3 skills/${skillKey}/scripts/run.py *` }],
         },
       ]),
     ),
@@ -422,7 +429,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates option strike candidates offline against labelled snapshots; all output is diagnostic and non-publishable. The pooja-priest keeps continuous Hanuman pooja in the Pooja Room.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; all output is diagnostic and non-publishable. The pooja-priest keeps continuous Hanuman pooja in the Pooja Room.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -431,7 +438,7 @@ if (mode === "openclaw") {
     plannerNotes: [
       "Default company for the FEWG Claw3D office.",
       "pop-amma is the existing housekeeping employee agent for Fewg.",
-      "Strike Pickers department: offline/replay scope only; live feeds, orders, model calls, strategy promotion, and pick publication are disabled.",
+      "Strike Pickers department: replay by default; an explicitly enabled Dhan-readonly profile supports current paper candidates. Orders, model calls, strategy promotion, and pick publication stay disabled.",
     ],
     roles: [
       {
@@ -459,11 +466,11 @@ if (mode === "openclaw") {
         id: "strike-picker",
         title: "Strike Picker",
         purpose:
-          "Evaluate option strike candidates deterministically against explicitly labelled local snapshots and return candidate evidence.",
+          "Report independently checked CE and PE strikes from the same NIFTY snapshot. The two sides need not have the same strike.",
         soul: "Precise and evidence-first. A blocked or empty result with an exact reason code is a good answer; candidates are proposals for independent checking, never conclusions.",
         responsibilities: [
-          "Run the strike-pick skill on one labelled snapshot in REPLAY mode",
-          "Report candidates, premiums, and rejection reasons faithfully",
+          "Use the strike-pick skill's approved --now command for current data, or REPLAY for a labelled local snapshot",
+          "Report each verified side; if the other has no candidate, give its filter reason instead of a strike",
           "Keep every output non-publishable; never place or imply an order",
         ],
         collaborators: ["strike-checker", "Fewg team"],
@@ -554,9 +561,9 @@ if (mode === "openclaw") {
       title: "Fewg Headquarters",
       companyName: "Fewg",
       companyPrompt:
-        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, and strike-improver of the Strike Pickers department (offline/replay only).",
+        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, and strike-improver of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup).",
       companyImprovedBrief:
-        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates option strike candidates offline against labelled snapshots; all output is diagnostic and non-publishable.",
+        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable.",
       companySummary: fewgCompanyPlan.summary,
       companyGeneratedAt: "2026-12-05T13:36:00.000Z",
       companyRoleTitles: [

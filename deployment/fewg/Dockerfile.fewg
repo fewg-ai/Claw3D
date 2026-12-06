@@ -39,7 +39,10 @@ RUN apt-get update \
     && patch -p1 < deployment/fewg/patches/pooja-floor.patch \
     && patch -p1 < deployment/fewg/patches/india-flag.patch \
     && patch -p1 < deployment/fewg/patches/gateway-proxy-trusted-proxy.patch \
-    && patch -p1 < deployment/fewg/patches/human-face-avatar.patch
+    && patch -p1 < deployment/fewg/patches/human-face-avatar.patch \
+    && patch --fuzz=0 -p1 < deployment/fewg/patches/backtest-office.patch \
+    && cp node_modules/three/examples/fonts/ttf/kenpixel.ttf public/office-assets/backtest-fonts/ \
+    && cp node_modules/three/examples/fonts/ttf/README.md public/office-assets/backtest-fonts/LICENSE.md
 ENV NEXT_TELEMETRY_DISABLED=1
 # Build-time gateway URL placeholder. The runtime gateway target comes from
 # the persisted Studio settings seeded by the deployment scripts.
