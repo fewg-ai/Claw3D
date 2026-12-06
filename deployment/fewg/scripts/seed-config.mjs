@@ -177,7 +177,7 @@ if (mode === "openclaw") {
       // human instead of executing (mode "allowlist" would block the
       // Codex app-server's local execution entirely).
       tools: {
-        alsoAllow: ["exec", "session_status"],
+        alsoAllow: ["exec", "process", "session_status"],
         exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
       },
     },
@@ -209,7 +209,7 @@ if (mode === "openclaw") {
             fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
           },
           tools: {
-            alsoAllow: ["exec", "session_status"],
+            alsoAllow: ["exec", "process", "session_status"],
             exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
           },
           skills: [skillKey],
@@ -270,6 +270,7 @@ if (mode === "openclaw") {
           allowlist: id === "strike-picker"
             ? [
                 { pattern: `python3 skills/${skillKey}/scripts/run.py --now` },
+                { pattern: `python3 skills/${skillKey}/scripts/run.py --now *` },
                 { pattern: `python3 skills/${skillKey}/scripts/run.py --input * --mode REPLAY --decision-time *` },
                 { pattern: `python3 skills/${skillKey}/scripts/run.py --input * --mode REPLAY --decision-time * --output *` },
               ]
