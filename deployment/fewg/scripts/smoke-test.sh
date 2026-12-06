@@ -10,6 +10,10 @@ FAILURES=0
 
 pass() { printf 'PASS: %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; FAILURES=$((FAILURES + 1)); }
+# Substring test without a pipe: grep -q in a pipefail pipeline races.
+contains() {
+  case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac
+}
 
 # Parse .env as data, never source it as shell (see deploy.sh).
 while IFS='=' read -r env_key env_value || [ -n "$env_key" ]; do
@@ -144,10 +148,10 @@ fi
 # 11. Gateway roster normalization: agents list shows all three Strike
 # agents plus main and pop-amma (this is the office visibility source).
 agents_json="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs agents list --json 2>/dev/null || true)"
-if printf '%s' "$agents_json" | grep -q '"strike-picker"' &&
-   printf '%s' "$agents_json" | grep -q '"strike-checker"' &&
-   printf '%s' "$agents_json" | grep -q '"strike-improver"' &&
-   printf '%s' "$agents_json" | grep -q '"pop-amma"'; then
+if contains "$agents_json" '"strike-picker"' &&
+   contains "$agents_json" '"strike-checker"' &&
+   contains "$agents_json" '"strike-improver"' &&
+   contains "$agents_json" '"pop-amma"'; then
   pass "gateway agents list includes strike-picker, strike-checker, strike-improver"
 else
   fail "gateway agents list does not include all Strike agents"
@@ -156,12 +160,13 @@ fi
 # 12. Strike workspace files seeded (recursive copy proof).
 if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
 for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-improver strike-improve"; do
-  set -- $pair
-  ws="/home/node/.openclaw/workspace-$1"
+  agent="${pair%% *}"
+  skill="${pair##* }"
+  ws="/home/node/.openclaw/workspace-$agent"
   test -f "$ws/IDENTITY.md" && test -f "$ws/AGENTS.md" && test -f "$ws/SOUL.md" &&
   grep -q "Employee agent of Fewg" "$ws/IDENTITY.md" &&
   grep -q "Strike Pickers" "$ws/IDENTITY.md" &&
-  test -f "$ws/skills/$2/SKILL.md" && test -f "$ws/skills/$2/scripts/run.py" || exit 1
+  test -f "$ws/skills/$skill/SKILL.md" && test -f "$ws/skills/$skill/scripts/run.py" || exit 1
 done
 test -f /home/node/.openclaw/workspace-strike-picker/skills/strike-pick/examples/good.json &&
 test -f /home/node/.openclaw/workspace-strike-checker/skills/strike-check/examples/unresolved-health.json &&
@@ -175,9 +180,10 @@ fi
 # 13. Skills eligibility: only the intended key per Strike agent.
 skills_ok=1
 for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-improver strike-improve"; do
-  set -- $pair
-  skills_json="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs skills check --agent "$1" --json 2>/dev/null || true)"
-  if ! printf '%s' "$skills_json" | grep -q "\"$2\""; then
+  agent="${pair%% *}"
+  skill="${pair##* }"
+  skills_json="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs skills check --agent "$agent" --json 2>/dev/null || true)"
+  if ! contains "$skills_json" "\"$skill\""; then
     skills_ok=0
   fi
 done
@@ -248,17 +254,17 @@ picker_out="$(invoke_agent strike-picker strike-pick '--input skills/strike-pick
 checker_out="$(invoke_agent strike-checker strike-check '--input skills/strike-check/examples/good.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
 unknown_out="$(invoke_agent strike-checker strike-check '--input skills/strike-check/examples/unresolved-health.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
 improver_out="$(invoke_agent strike-improver strike-improve '--input skills/strike-improve/examples/replay.json' || true)"
-if printf '%s' "$picker_out" | grep -q '"CANDIDATES_READY"' &&
-   printf '%s' "$picker_out" | grep -q '"publishable": false' &&
-   printf '%s' "$checker_out" | grep -q '"PASS"' &&
-   printf '%s' "$checker_out" | grep -q '"WITHHELD"' &&
-   printf '%s' "$unknown_out" | grep -q '"UNKNOWN"' &&
-   printf '%s' "$improver_out" | grep -q '"REPLAYED_TEST_ONLY"' &&
-   printf '%s' "$improver_out" | grep -q '"NOT_TESTABLE"'; then
+if contains "$picker_out" '"CANDIDATES_READY"' &&
+   contains "$picker_out" '"publishable": false' &&
+   contains "$checker_out" '"PASS"' &&
+   contains "$checker_out" '"WITHHELD"' &&
+   contains "$unknown_out" '"UNKNOWN"' &&
+   contains "$improver_out" '"REPLAYED_TEST_ONLY"' &&
+   contains "$improver_out" '"NOT_TESTABLE"'; then
   pass "Strike agents callable: Picker candidates, Checker PASS/WITHHELD, Checker UNKNOWN, Improver test-only"
-elif printf '%s' "$picker_out" | grep -q '"engine_unavailable"' &&
-     printf '%s' "$checker_out" | grep -q '"engine_unavailable"' &&
-     printf '%s' "$improver_out" | grep -q '"engine_unavailable"'; then
+elif contains "$picker_out" '"engine_unavailable"' &&
+     contains "$checker_out" '"engine_unavailable"' &&
+     contains "$improver_out" '"engine_unavailable"'; then
   pass "Strike skill scripts fail closed (department services not deployed yet)"
 else
   fail "Strike agent fixture invocations did not return expected verdicts"
