@@ -29,7 +29,7 @@ operations, integration, rollback.
 
 `agents/strike-picker`, `agents/strike-checker`, and
 `agents/strike-improver` register the Strike Pickers department
-(offline/replay scope; source of truth for agent content is
+(replay by default, with Dhan lookup explicitly gated; source of truth for agent content is
 fewg-ai/development `deploy/agents/`). Each agent has one skill
 (`strike-pick`, `strike-check`, `strike-improve`) whose script calls
 the department engine (`fewg-strike-engine`) over the internal
@@ -39,3 +39,9 @@ floors do not filter the roster. Department services deploy from
 fewg-ai/development and roll back independently; unregistering the
 agents requires a revert PR here with explicit seed deletes (image
 rollback alone does not remove seeded entries).
+
+The Picker's fixed `--now` command is available only after the
+fewg-ai/development Dhan-readonly feature and deployment changes are
+merged and the VM is explicitly switched to the `dhan_readonly` profile.
+The default deployment remains replay-only. This platform change does not
+provide Dhan credentials or start the host-side recorder bridge.

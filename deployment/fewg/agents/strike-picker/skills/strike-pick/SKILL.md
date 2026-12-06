@@ -1,13 +1,17 @@
 ---
 name: strike-pick
-description: Run the deterministic Strike Picker on one labelled local snapshot and return candidate evidence.
+description: Request current NIFTY paper candidates from the read-only service, or evaluate an explicitly labelled replay.
 metadata: {"openclaw":{"skillKey":"strike-pick","requires":{"bins":["python3"]}}}
 ---
 
 # strike-pick
 
-Use when asked to evaluate strike candidates for one explicitly
-labelled local snapshot (recorded_local or deterministic_test).
+For "pick a strike" or "check Dhan now", run
+`python3 skills/strike-pick/scripts/run.py --now`. The server supplies
+actual time and market evidence; never ask the user to upload a current
+snapshot or supply the decision time.
+
+For an explicit replay request only, use the command below.
 
 Exact command (run from this workspace):
 
@@ -20,7 +24,8 @@ Input: one snapshot JSON file. Output: engine JSON with `status`
 rejection reasons, `publishable: false`, `modelCalls: 0`.
 
 Rules:
-- REPLAY mode only; PAPER and live modes are rejected by the engine.
+- `/invoke` remains REPLAY-only; `/pick-now` requires the separately
+  approved read-only Dhan profile.
 - A candidate is diagnostic evidence, never an order or activation.
 - Missing or unresolved evidence stays blocked; never invent values.
-- Do not call any other tool, network endpoint, or model for this task.
+- Never call Dhan or the recorder directly, and never request credentials.

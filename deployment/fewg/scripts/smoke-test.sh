@@ -200,25 +200,29 @@ else
   fail "skills check does not report a Strike agent skill eligible"
 fi
 
-# 14. Exec approvals stay narrow: version 1, one script pattern per
-# Strike agent, no wildcards.
+# 14. Exec approvals stay narrow: one exact --now command and bounded
+# replay forms for the Picker; one script prefix for each other agent.
 if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
 const fs = require("fs");
 const a = JSON.parse(fs.readFileSync("/home/node/.openclaw/exec-approvals.json", "utf8"));
 if (a.version !== 1) process.exit(1);
 const expect = {
-  "strike-picker": "python3 skills/strike-pick/scripts/run.py *",
-  "strike-checker": "python3 skills/strike-check/scripts/run.py *",
-  "strike-improver": "python3 skills/strike-improve/scripts/run.py *",
+  "strike-picker": [
+    "python3 skills/strike-pick/scripts/run.py --now",
+    "python3 skills/strike-pick/scripts/run.py --input * --mode REPLAY --decision-time *",
+    "python3 skills/strike-pick/scripts/run.py --input * --mode REPLAY --decision-time * --output *",
+  ],
+  "strike-checker": ["python3 skills/strike-check/scripts/run.py *"],
+  "strike-improver": ["python3 skills/strike-improve/scripts/run.py *"],
 };
-for (const [id, pattern] of Object.entries(expect)) {
+for (const [id, patterns] of Object.entries(expect)) {
   const e = a.agents?.[id];
   if (!e || e.security !== "allowlist" || e.ask !== "on-miss") process.exit(1);
-  const patterns = (e.allowlist || []).map((x) => x.pattern);
-  if (JSON.stringify(patterns) !== JSON.stringify([pattern])) process.exit(1);
+  const actual = (e.allowlist || []).map((x) => x.pattern);
+  if (JSON.stringify(actual) !== JSON.stringify(patterns)) process.exit(1);
 }
 '; then
-  pass "Strike exec approvals allow exactly one script each"
+  pass "Strike Picker has exact --now and bounded REPLAY approvals"
 else
   fail "Strike exec approvals are missing or widened"
 fi
@@ -257,6 +261,13 @@ invoke_agent() {
   local agent="$1" key="$2"; shift 2
   "${COMPOSE[@]}" exec -T fewg-openclaw sh -c "cd /home/node/.openclaw/workspace-$agent && python3 skills/$key/scripts/run.py $*" 2>/dev/null
 }
+picker_help="$("${COMPOSE[@]}" exec -T fewg-openclaw sh -c \
+  'cd /home/node/.openclaw/workspace-strike-picker && python3 skills/strike-pick/scripts/run.py --help' 2>/dev/null || true)"
+if contains "$picker_help" "--now"; then
+  pass "Picker workspace exposes the read-only --now command"
+else
+  fail "Picker workspace is missing the --now command"
+fi
 picker_out="$(invoke_agent strike-picker strike-pick '--input skills/strike-pick/examples/good.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
 checker_out="$(invoke_agent strike-checker strike-check '--input skills/strike-check/examples/good.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
 unknown_out="$(invoke_agent strike-checker strike-check '--input skills/strike-check/examples/unresolved-health.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
