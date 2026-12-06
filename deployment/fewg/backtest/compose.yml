@@ -24,6 +24,7 @@ services:
     networks:
       control: {ipv4_address: 172.30.254.3}
       department: {}
+      egress: {ipv4_address: 172.31.0.3}
     mem_limit: 2g
     cpus: 1.0
     pids_limit: 256
@@ -43,6 +44,9 @@ networks:
     external: true
   control:
     name: fewg-backtest-control
+    external: true
+  egress:
+    name: fewg-backtest-egress
     external: true
 volumes:
   config:

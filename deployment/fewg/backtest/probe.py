@@ -14,6 +14,7 @@ STUDIO = "fewg-claw3d"
 NET = "fewg-strike-network"
 BT_NET = "fewg-strike-backtest-network"
 CONTROL = "fewg-backtest-control"
+EGRESS = "fewg-backtest-egress"
 ROLES = {"picker", "checker", "improver"}
 
 
@@ -58,8 +59,17 @@ def registration():
         entry = config["agents"][aid]
         check(entry["workspace"].endswith("/workspace-" + aid) and entry["agentDir"].endswith("/agents/" + aid + "/agent")
               and entry["skills"] == ["backtest-" + role], f"{aid}: separate workspace, agent dir and skill")
-    check(set(networks(BT)) == {BT_NET, CONTROL} and set(networks(GW)) == {NET, "fewg-claw3d-network"},
+    check(set(networks(BT)) == {BT_NET, CONTROL, EGRESS} and set(networks(GW)) == {NET, "fewg-claw3d-network"},
           "gateways do not share any network")
+    def egress(container):
+        js = ("import socket,sys\n"
+              "s=socket.socket(); s.settimeout(3)\n"
+              "try:\n s.connect(('1.1.1.1',443)); print('open')\n"
+              "except Exception:\n print('closed')")
+        return from_container(container, "python3", "-c", js) == "open"
+    check(egress(BT), "backtest gateway has model-provider egress")
+    check(not egress(ENGINE + "-backtest") and not egress("fewg-strike-market-data-backtest"),
+          "backtest department has no egress")
     check(set(networks(STUDIO)) == {CONTROL, "fewg-claw3d-network"} and networks(STUDIO)[CONTROL]["IPAddress"] == "172.30.254.2",
           "Studio on control planes only")
     for suffix, own, other, network, cidr in (
