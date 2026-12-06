@@ -14,7 +14,7 @@ trap cleanup EXIT
 docker network create --internal "$group" >/dev/null
 run=(docker run -d --network "$group" --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges:true)
 "${run[@]}" --name "$peer" --network-alias fewg-strike-engine-backtest \
-  -v "$PWD/tests/chat-peer.cjs:/ci-peer.cjs:ro" --entrypoint sleep "$image" 180 >/dev/null
+  -v "$PWD/tests/chat-peer.mjs:/ci-peer.mjs:ro" --entrypoint sleep "$image" 180 >/dev/null
 peer_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$peer")
 "${run[@]}" --name "$gateway" --network-alias fewg-openclaw-backtest --pids-limit 256 --cpus 1 --memory 2g \
   -e "CI_PROXY=$peer_ip" --tmpfs /home/node/.openclaw:uid=1000,gid=1000,mode=700,size=256m \
@@ -26,7 +26,7 @@ peer_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{
     node openclaw.mjs approvals set --file /home/node/.openclaw/backtest-exec-policy.json >/dev/null
     exec node openclaw.mjs gateway run --bind custom
   ' >/dev/null
-if ! docker exec "$peer" node /ci-peer.cjs; then
+if ! docker exec "$peer" node /ci-peer.mjs; then
   docker logs --tail 25 "$gateway" >&2
   exit 1
 fi

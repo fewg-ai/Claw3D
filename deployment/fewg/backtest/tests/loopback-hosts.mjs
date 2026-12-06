@@ -1,5 +1,5 @@
 // Test process only: no host/Docker DNS changes or production network.
-const dns = require("node:dns");
+import dns from "node:dns";
 const records = { "fewg-openclaw": "127.0.0.2", "fewg-openclaw-backtest": "127.0.0.3", "fewg-reverse-proxy": "127.0.0.1" };
 const lookup = dns.lookup.bind(dns);
 dns.lookup = (name, options, callback) => {

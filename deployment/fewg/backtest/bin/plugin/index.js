@@ -1,12 +1,12 @@
 // A local slash command, not a model turn. No shell, user-selected command,
 // credentials, workspace search path, mutable executable or outbound URL.
-const { execFile } = require("node:child_process");
-const { promisify } = require("node:util");
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 const execute = promisify(execFile);
 const commands = new Map(["picker", "checker", "improver"].map(role =>
   [`backtest-strike-${role}`, `/opt/fewg/replay/${role}`]));
 
-module.exports = {
+const replayPlugin = {
   id: "fewg-recorded-replay",
   register(api) {
     api.registerCommand({
@@ -31,3 +31,5 @@ module.exports = {
     });
   },
 };
+
+export default replayPlugin;

@@ -22,7 +22,7 @@ async function studio(t, state, enabled) {
   await once(probe, "listening");
   const { port } = probe.address();
   await new Promise(r => probe.close(r));
-  const child = spawn(process.execPath, ["--require", fileURLToPath(new URL("loopback-hosts.cjs", import.meta.url)), "server/index.js"], {
+  const child = spawn(process.execPath, ["--import", fileURLToPath(new URL("loopback-hosts.mjs", import.meta.url)), "server/index.js"], {
     env: {
       PATH: process.env.PATH, HOME: state, NODE_ENV: "production", PORT: String(port), HOST: "127.0.0.1",
       NEXT_TELEMETRY_DISABLED: "1", OPENCLAW_STATE_DIR: state, STUDIO_ACCESS_TOKEN: "loopback-test",

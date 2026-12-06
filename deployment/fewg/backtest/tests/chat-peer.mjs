@@ -1,11 +1,13 @@
 // Actual gateway with a synthetic trusted Studio peer and a recording HTTP
 // double. No model, public route, live provider or market data are available.
-const assert = require("node:assert/strict");
-const { once } = require("node:events");
-const { createServer } = require("node:http");
-const { randomUUID } = require("node:crypto");
-const { setTimeout: wait } = require("node:timers/promises");
-const { WebSocket } = require(require.resolve("ws", { paths: [process.cwd()] }));
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+const { WebSocket } = createRequire(join(process.cwd(), "package.json"))("ws");
 const host = "fewg-openclaw-backtest:18789";
 
 async function main() {
