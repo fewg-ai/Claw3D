@@ -1,0 +1,12 @@
+{
+  "record_type": "replay",
+  "contract_version": "1.0",
+  "input_kind": "deterministic_test",
+  "evidence_tier": "T0",
+  "events": [
+    {
+      "snapshot_path": "t0-good-snapshot.json",
+      "decision_time": "2026-12-05T10:00:01+05:30"
+    }
+  ]
+}

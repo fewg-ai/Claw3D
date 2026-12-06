@@ -181,6 +181,40 @@ if (mode === "openclaw") {
         exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
       },
     },
+    // Strike Pickers department (offline/replay scope). Each agent is
+    // a thin office face over the deterministic fewg-strike-engine
+    // service: one skill whose script invokes the engine, explicit
+    // one-key skills allowlist (a missing skills field would allow
+    // every discovered skill), exec restricted to that one script.
+    // The 16 engine capabilities stay internal and are never exposed
+    // as agent routes. No cron, no heartbeat, no model calls in
+    // verification; the Luna utility model is configured only because
+    // OpenClaw requires a model per agent.
+    ...Object.fromEntries(
+      [
+        ["strike-picker", "Fewg Strike Picker", "strike-pick"],
+        ["strike-checker", "Fewg Strike Checker", "strike-check"],
+        ["strike-improver", "Fewg Strike Improver", "strike-improve"],
+      ].map(([id, theme, skillKey]) => [
+        id,
+        {
+          ...((config.agents.entries || {})[id] || {}),
+          name: id,
+          workspace: `/home/node/.openclaw/workspace-${id}`,
+          agentDir: `/home/node/.openclaw/agents/${id}/agent`,
+          identity: { name: id, theme },
+          model: {
+            primary: "openai/gpt-6-luna",
+            fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
+          },
+          tools: {
+            alsoAllow: ["exec", "session_status"],
+            exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
+          },
+          skills: [skillKey],
+        },
+      ]),
+    ),
   };
   writeJson(path, config);
 
@@ -200,20 +234,56 @@ if (mode === "openclaw") {
       ask: "on-miss",
       allowlist: [{ pattern: "df *" }, { pattern: "df" }],
     },
+    // Each Strike agent may run exactly its own skill script; the
+    // pattern constrains the command prefix, and the scripts validate
+    // their inputs themselves. Anything else asks a human (on-miss).
+    ...Object.fromEntries(
+      [
+        ["strike-picker", "strike-pick"],
+        ["strike-checker", "strike-check"],
+        ["strike-improver", "strike-improve"],
+      ].map(([id, skillKey]) => [
+        id,
+        {
+          ...((approvals.agents || {})[id] || {}),
+          security: "allowlist",
+          ask: "on-miss",
+          allowlist: [{ pattern: `python3 skills/${skillKey}/scripts/run.py *` }],
+        },
+      ]),
+    ),
   };
   writeJson(approvalsPath, approvals);
 
-  // Agent workspace files (AGENTS.md, IDENTITY.md, SOUL.md) from the
-  // deployment package, mounted read-only at /fewg-agents.
-  const agentSrc = "/fewg-agents/pop-amma";
-  if (existsSync(agentSrc)) {
-    mkdirSync(popAmmaWorkspace, { recursive: true });
-    for (const file of readdirSync(agentSrc)) {
-      copyFileSync(join(agentSrc, file), join(popAmmaWorkspace, file));
+  // Agent workspace files (AGENTS.md, IDENTITY.md, SOUL.md, skills/)
+  // from the deployment package, mounted read-only at /fewg-agents.
+  // Copy recursively: Strike workspaces carry skills/<key>/ trees.
+  // Seed wins over runtime edits on every deploy (existing behavior).
+  const copyTree = (src, dest) => {
+    mkdirSync(dest, { recursive: true });
+    for (const entry of readdirSync(src, { withFileTypes: true })) {
+      const from = join(src, entry.name);
+      const to = join(dest, entry.name);
+      if (entry.isDirectory()) {
+        copyTree(from, to);
+      } else if (entry.isFile()) {
+        copyFileSync(from, to);
+      }
     }
-    console.log("pop-amma workspace files seeded");
-  } else {
-    console.log("pop-amma workspace source not mounted; skipping copy");
+  };
+  for (const [agentId, workspace] of [
+    ["pop-amma", popAmmaWorkspace],
+    ["strike-picker", "/home/node/.openclaw/workspace-strike-picker"],
+    ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
+    ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
+  ]) {
+    const agentSrc = `/fewg-agents/${agentId}`;
+    if (existsSync(agentSrc)) {
+      copyTree(agentSrc, workspace);
+      console.log(`${agentId} workspace files seeded`);
+    } else {
+      console.log(`${agentId} workspace source not mounted; skipping copy`);
+    }
   }
 
   // Daily 09:00 Asia/Kolkata disk check via gateway cron.
@@ -282,6 +352,20 @@ if (mode === "openclaw") {
       lastErrorCode: null,
       lastErrorMessage: null,
     },
+    // Strike floor: labelled landing floor for the Strike Pickers
+    // department, same gateway. Floors do not filter the roster;
+    // every gateway agent lists on every OpenClaw floor.
+    strike: {
+      ...((settings.officeFloors || {}).strike || {}),
+      floorId: "strike",
+      provider: "openclaw",
+      runtimeProfileId: "openclaw-default",
+      gatewayUrl: "ws://fewg-openclaw:18789",
+      status: "idle",
+      lastKnownGoodAt: null,
+      lastErrorCode: null,
+      lastErrorMessage: null,
+    },
   };
   // Default company: Fewg. Studio stores office/company preferences
   // per gateway URL, so seed the Fewg company under this gateway key.
@@ -291,7 +375,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates option strike candidates offline against labelled snapshots; all output is diagnostic and non-publishable.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -300,6 +384,7 @@ if (mode === "openclaw") {
     plannerNotes: [
       "Default company for the FEWG Claw3D office.",
       "pop-amma is the existing housekeeping employee agent for Fewg.",
+      "Strike Pickers department: offline/replay scope only; live feeds, orders, model calls, strategy promotion, and pick publication are disabled.",
     ],
     roles: [
       {
@@ -323,6 +408,69 @@ if (mode === "openclaw") {
           "pop-amma is an employee agent of Fewg working on the Housekeeping floor.",
         commandMode: "ask",
       },
+      {
+        id: "strike-picker",
+        title: "Strike Picker",
+        purpose:
+          "Evaluate option strike candidates deterministically against explicitly labelled local snapshots and return candidate evidence.",
+        soul: "Precise and evidence-first. A blocked or empty result with an exact reason code is a good answer; candidates are proposals for independent checking, never conclusions.",
+        responsibilities: [
+          "Run the strike-pick skill on one labelled snapshot in REPLAY mode",
+          "Report candidates, premiums, and rejection reasons faithfully",
+          "Keep every output non-publishable; never place or imply an order",
+        ],
+        collaborators: ["strike-checker", "Fewg team"],
+        tools: ["python3 skills/strike-pick/scripts/run.py"],
+        heartbeat: [],
+        emoji: "🎯",
+        creature: "strike picker",
+        vibe: "precise, evidence-first",
+        userContext:
+          "strike-picker is an employee agent of Fewg in the Strike Pickers department, working on the Strike floor.",
+        commandMode: "ask",
+      },
+      {
+        id: "strike-checker",
+        title: "Strike Checker",
+        purpose:
+          "Independently recompute and validate strike candidates from the same snapshot evidence, returning PASS, FAIL, or UNKNOWN with publication always withheld.",
+        soul: "Skeptical by design. Finds the reason a candidate should not pass and says UNKNOWN when evidence cannot settle the question.",
+        responsibilities: [
+          "Run the strike-check skill on one labelled snapshot in REPLAY mode",
+          "Report per-leg verdicts and reason codes faithfully",
+          "Withhold publication on every verdict, including PASS",
+        ],
+        collaborators: ["strike-picker", "Fewg team"],
+        tools: ["python3 skills/strike-check/scripts/run.py"],
+        heartbeat: [],
+        emoji: "🛡️",
+        creature: "strike checker",
+        vibe: "skeptical, independent",
+        userContext:
+          "strike-checker is an employee agent of Fewg in the Strike Pickers department, working on the Strike floor.",
+        commandMode: "ask",
+      },
+      {
+        id: "strike-improver",
+        title: "Strike Improver",
+        purpose:
+          "Analyse replay evidence for strike selection quality and draft evidence-only improvement proposals for human review.",
+        soul: "Patient with evidence. Missing outcomes are findings: reports NOT_TESTABLE plainly and states exactly what evidence would be needed.",
+        responsibilities: [
+          "Run the strike-improve skill on one explicit local replay manifest",
+          "Report evidence tier, sample counts, and the five analyses faithfully",
+          "Keep proposals DRAFT with no parameter changes",
+        ],
+        collaborators: ["Fewg team"],
+        tools: ["python3 skills/strike-improve/scripts/run.py"],
+        heartbeat: [],
+        emoji: "📈",
+        creature: "strike improver",
+        vibe: "patient, evidence-only",
+        userContext:
+          "strike-improver is an employee agent of Fewg in the Strike Pickers department, working on the Strike floor.",
+        commandMode: "ask",
+      },
     ],
   };
   const existingOffice =
@@ -339,12 +487,17 @@ if (mode === "openclaw") {
       title: "Fewg Headquarters",
       companyName: "Fewg",
       companyPrompt:
-        "Fewg: a small company running its operations from this office. Current employee: pop-amma, Housekeeping Caretaker.",
+        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, and strike-improver of the Strike Pickers department (offline/replay only).",
       companyImprovedBrief:
-        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports.",
+        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates option strike candidates offline against labelled snapshots; all output is diagnostic and non-publishable.",
       companySummary: fewgCompanyPlan.summary,
       companyGeneratedAt: "2026-12-05T13:36:00.000Z",
-      companyRoleTitles: ["Housekeeping Caretaker"],
+      companyRoleTitles: [
+        "Housekeeping Caretaker",
+        "Strike Picker",
+        "Strike Checker",
+        "Strike Improver",
+      ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),
     },
   };

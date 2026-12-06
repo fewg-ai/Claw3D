@@ -149,7 +149,24 @@ prep_volume() {
     -v "$vol:/mnt" alpine:3.22 sh -c \
     "mkdir -p $dirs && chown -R $owner /mnt && chmod $mode /mnt"
 }
-prep_volume fewg-claw3d-openclaw-config 1000:1000 700 "/mnt/workspace /mnt/workspace-pop-amma /mnt/cron /mnt/agents/pop-amma/agent"
+# Ensure the Strike department network before compose runs: the
+# gateway service attaches to it as an external network, so it must
+# exist with the exact parameters (internal, pinned subnet). The
+# department deploy ensures the same network; whichever runs first
+# creates it, and a parameter mismatch fails loudly.
+STRIKE_NETWORK="fewg-strike-network"
+STRIKE_SUBNET="172.19.0.0/16"
+if docker network inspect "$STRIKE_NETWORK" >/dev/null 2>&1; then
+  strike_internal="$(docker network inspect "$STRIKE_NETWORK" --format '{{.Internal}}')"
+  strike_subnet="$(docker network inspect "$STRIKE_NETWORK" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}')"
+  [ "$strike_internal" = "true" ] || fail "$STRIKE_NETWORK exists but is not internal"
+  [ "$strike_subnet" = "$STRIKE_SUBNET" ] || fail "$STRIKE_NETWORK subnet is $strike_subnet, expected $STRIKE_SUBNET"
+  log "department network $STRIKE_NETWORK present (internal, $strike_subnet)"
+else
+  docker network create --internal --subnet "$STRIKE_SUBNET" "$STRIKE_NETWORK" >/dev/null
+  log "department network $STRIKE_NETWORK created (internal, $STRIKE_SUBNET)"
+fi
+prep_volume fewg-claw3d-openclaw-config 1000:1000 700 "/mnt/workspace /mnt/workspace-pop-amma /mnt/workspace-strike-picker /mnt/workspace-strike-checker /mnt/workspace-strike-improver /mnt/cron /mnt/agents/pop-amma/agent /mnt/agents/strike-picker/agent /mnt/agents/strike-checker/agent /mnt/agents/strike-improver/agent"
 prep_volume fewg-claw3d-openclaw-workspace 1000:1000 700 "/mnt"
 prep_volume fewg-claw3d-claw3d-data 1000:1000 755 "/mnt/openclaw"
 prep_volume fewg-claw3d-caddy-data 0:0 755 "/mnt"

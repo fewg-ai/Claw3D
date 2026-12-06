@@ -83,11 +83,17 @@ if [ -z "$published" ]; then pass "no internal service ports are published"; els
 
 # 7. Idle token policy: 2026.12.2 retired the heartbeat monitor, so
 # the live config must carry no heartbeat key, tools stay minimal,
-# and the only enabled cron jobs are the housekeeping disk check.
+# the only enabled cron jobs are the housekeeping disk check, and no
+# Strike agent has a cron job.
 if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '! grep -q "\"heartbeat\"" /home/node/.openclaw/openclaw.json && grep -q "\"profile\": \"minimal\"" /home/node/.openclaw/openclaw.json'; then
   pass "no heartbeat monitor and tools profile minimal (zero idle tokens)"
 else
   fail "gateway config shows a heartbeat key or non-minimal tools profile"
+fi
+if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'test -f /home/node/.openclaw/cron/jobs.json && ! grep -q "strike-" /home/node/.openclaw/cron/jobs.json'; then
+  pass "no Strike cron jobs (zero idle tokens)"
+else
+  fail "cron jobs reference a Strike agent"
 fi
 
 # 8. Gateway auth mode: trusted-proxy (Google-gate identity). A
@@ -100,11 +106,163 @@ fi
 
 # 9. Default company identity: Fewg is the seeded company and
 # pop-amma is recorded as its housekeeping employee agent.
-if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !o.companyRoleTitles?.includes("Housekeeping Caretaker")) process.exit(1);' &&
+if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver"].every(id=>ids.includes(id))) process.exit(1); if (s.officeFloors?.strike?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.strike?.provider!=="openclaw") process.exit(1);' &&
    "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "Employee agent of Fewg" /home/node/.openclaw/workspace-pop-amma/IDENTITY.md'; then
-  pass "default company is Fewg with pop-amma as housekeeping employee agent"
+  pass "default company is Fewg with pop-amma and Strike department roles; Strike floor bound"
 else
-  fail "Fewg company identity or pop-amma employee record is missing"
+  fail "Fewg company identity, Strike roles, or Strike floor binding is missing"
+fi
+
+# 10. Strike agent registration in gateway config: exactly the three
+# agents, explicit one-key skills allowlists, Luna utility model,
+# exec-only tool grant.
+if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
+const fs = require("fs");
+const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
+const expect = {
+  "strike-picker": "strike-pick",
+  "strike-checker": "strike-check",
+  "strike-improver": "strike-improve",
+};
+for (const [id, skill] of Object.entries(expect)) {
+  const e = c.agents?.entries?.[id];
+  if (!e) process.exit(1);
+  if (e.workspace !== `/home/node/.openclaw/workspace-${id}`) process.exit(1);
+  if (e.agentDir !== `/home/node/.openclaw/agents/${id}/agent`) process.exit(1);
+  if (e.model?.primary !== "openai/gpt-6-luna") process.exit(1);
+  if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "session_status"])) process.exit(1);
+  const ex = e.tools?.exec;
+  if (ex?.security !== "allowlist" || ex?.ask !== "on-miss" || ex?.host !== "gateway") process.exit(1);
+  if (JSON.stringify(e.skills) !== JSON.stringify([skill])) process.exit(1);
+}
+'; then
+  pass "Strike agents registered with one-key skills allowlists and exec-only grants"
+else
+  fail "Strike agent registration in gateway config is incomplete or widened"
+fi
+
+# 11. Gateway roster normalization: agents list shows all three Strike
+# agents plus main and pop-amma (this is the office visibility source).
+agents_json="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs agents list --json 2>/dev/null || true)"
+if printf '%s' "$agents_json" | grep -q '"strike-picker"' &&
+   printf '%s' "$agents_json" | grep -q '"strike-checker"' &&
+   printf '%s' "$agents_json" | grep -q '"strike-improver"' &&
+   printf '%s' "$agents_json" | grep -q '"pop-amma"'; then
+  pass "gateway agents list includes strike-picker, strike-checker, strike-improver"
+else
+  fail "gateway agents list does not include all Strike agents"
+fi
+
+# 12. Strike workspace files seeded (recursive copy proof).
+if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
+for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-improver strike-improve"; do
+  set -- $pair
+  ws="/home/node/.openclaw/workspace-$1"
+  test -f "$ws/IDENTITY.md" && test -f "$ws/AGENTS.md" && test -f "$ws/SOUL.md" &&
+  grep -q "Employee agent of Fewg" "$ws/IDENTITY.md" &&
+  grep -q "Strike Pickers" "$ws/IDENTITY.md" &&
+  test -f "$ws/skills/$2/SKILL.md" && test -f "$ws/skills/$2/scripts/run.py" || exit 1
+done
+test -f /home/node/.openclaw/workspace-strike-picker/skills/strike-pick/examples/good.json &&
+test -f /home/node/.openclaw/workspace-strike-checker/skills/strike-check/examples/unresolved-health.json &&
+test -f /home/node/.openclaw/workspace-strike-improver/skills/strike-improve/examples/replay.json
+'; then
+  pass "Strike workspaces seeded with identity, skill, script, and fixtures"
+else
+  fail "Strike workspace files are missing"
+fi
+
+# 13. Skills eligibility: only the intended key per Strike agent.
+skills_ok=1
+for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-improver strike-improve"; do
+  set -- $pair
+  skills_json="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs skills check --agent "$1" --json 2>/dev/null || true)"
+  if ! printf '%s' "$skills_json" | grep -q "\"$2\""; then
+    skills_ok=0
+  fi
+done
+if [ "$skills_ok" = "1" ]; then
+  pass "skills check reports each Strike agent skill eligible"
+else
+  fail "skills check does not report a Strike agent skill eligible"
+fi
+
+# 14. Exec approvals stay narrow: version 1, one script pattern per
+# Strike agent, no wildcards.
+if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
+const fs = require("fs");
+const a = JSON.parse(fs.readFileSync("/home/node/.openclaw/exec-approvals.json", "utf8"));
+if (a.version !== 1) process.exit(1);
+const expect = {
+  "strike-picker": "python3 skills/strike-pick/scripts/run.py *",
+  "strike-checker": "python3 skills/strike-check/scripts/run.py *",
+  "strike-improver": "python3 skills/strike-improve/scripts/run.py *",
+};
+for (const [id, pattern] of Object.entries(expect)) {
+  const e = a.agents?.[id];
+  if (!e || e.security !== "allowlist" || e.ask !== "on-miss") process.exit(1);
+  const patterns = (e.allowlist || []).map((x) => x.pattern);
+  if (JSON.stringify(patterns) !== JSON.stringify([pattern])) process.exit(1);
+}
+'; then
+  pass "Strike exec approvals allow exactly one script each"
+else
+  fail "Strike exec approvals are missing or widened"
+fi
+
+# 15. Department network boundary: gateway attached to the internal
+# Strike network, Studio not attached, trustedProxies unchanged.
+openclaw_nets="$(docker inspect fewg-openclaw --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null || true)"
+claw3d_nets="$(docker inspect fewg-claw3d --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null || true)"
+strike_net="$(docker network inspect fewg-strike-network --format '{{.Internal}} {{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"
+case " $openclaw_nets " in *" fewg-strike-network "*) net_ok=1 ;; *) net_ok=0 ;; esac
+case " $claw3d_nets " in *" fewg-strike-network "*) net_ok=0 ;; esac
+[ "$strike_net" = "true 172.19.0.0/16" ] || net_ok=0
+if [ "$net_ok" = "1" ]; then
+  pass "gateway on internal Strike network (172.19.0.0/16); Studio not attached"
+else
+  fail "Strike network boundary wrong (openclaw: $openclaw_nets; claw3d: $claw3d_nets; net: $strike_net)"
+fi
+if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
+const fs = require("fs");
+const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
+const tp = c.gateway?.trustedProxies;
+if (JSON.stringify(tp) !== JSON.stringify(["172.18.0.0/16"])) process.exit(1);
+'; then
+  pass "trustedProxies stays exactly 172.18.0.0/16"
+else
+  fail "trustedProxies changed"
+fi
+
+# 16. Deterministic agent invocations (zero model calls). When the
+# department services are deployed, the three fixture verdicts must
+# match; when they are not deployed yet, scripts must fail closed
+# with a structured engine_unavailable result instead of erroring
+# unstructured.
+invoke_agent() {
+  # $1 agent dir, $2 skill key, $3.. script args
+  local agent="$1" key="$2"; shift 2
+  "${COMPOSE[@]}" exec -T fewg-openclaw sh -c "cd /home/node/.openclaw/workspace-$agent && python3 skills/$key/scripts/run.py $*" 2>/dev/null
+}
+picker_out="$(invoke_agent strike-picker strike-pick '--input skills/strike-pick/examples/good.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
+checker_out="$(invoke_agent strike-checker strike-check '--input skills/strike-check/examples/good.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
+unknown_out="$(invoke_agent strike-checker strike-check '--input skills/strike-check/examples/unresolved-health.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
+improver_out="$(invoke_agent strike-improver strike-improve '--input skills/strike-improve/examples/replay.json' || true)"
+if printf '%s' "$picker_out" | grep -q '"CANDIDATES_READY"' &&
+   printf '%s' "$picker_out" | grep -q '"publishable": false' &&
+   printf '%s' "$checker_out" | grep -q '"PASS"' &&
+   printf '%s' "$checker_out" | grep -q '"WITHHELD"' &&
+   printf '%s' "$unknown_out" | grep -q '"UNKNOWN"' &&
+   printf '%s' "$improver_out" | grep -q '"REPLAYED_TEST_ONLY"' &&
+   printf '%s' "$improver_out" | grep -q '"NOT_TESTABLE"'; then
+  pass "Strike agents callable: Picker candidates, Checker PASS/WITHHELD, Checker UNKNOWN, Improver test-only"
+elif printf '%s' "$picker_out" | grep -q '"engine_unavailable"' &&
+     printf '%s' "$checker_out" | grep -q '"engine_unavailable"' &&
+     printf '%s' "$improver_out" | grep -q '"engine_unavailable"'; then
+  pass "Strike skill scripts fail closed (department services not deployed yet)"
+else
+  fail "Strike agent fixture invocations did not return expected verdicts"
+  printf 'picker: %s\nchecker: %s\nunknown: %s\nimprover: %s\n' "$picker_out" "$checker_out" "$unknown_out" "$improver_out" >&2
 fi
 
 if [ "$FAILURES" -gt 0 ]; then

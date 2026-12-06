@@ -24,3 +24,18 @@ Runtime state on the VM: `/opt/fewg/claw3d/` (`.env`, `secrets/`,
 
 Docs: `docs/fewg/` — architecture, installation, authentication,
 operations, integration, rollback.
+
+## Strike Pickers department agents
+
+`agents/strike-picker`, `agents/strike-checker`, and
+`agents/strike-improver` register the Strike Pickers department
+(offline/replay scope; source of truth for agent content is
+fewg-ai/development `deploy/agents/`). Each agent has one skill
+(`strike-pick`, `strike-check`, `strike-improve`) whose script calls
+the department engine (`fewg-strike-engine`) over the internal
+`fewg-strike-network` (172.19.0.0/16), which only the gateway
+container joins. The Strike floor is a labelled landing floor;
+floors do not filter the roster. Department services deploy from
+fewg-ai/development and roll back independently; unregistering the
+agents requires a revert PR here with explicit seed deletes (image
+rollback alone does not remove seeded entries).
