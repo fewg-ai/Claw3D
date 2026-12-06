@@ -104,16 +104,22 @@ ws.on("message", (raw) => {
     finish(0);
   } else if (frame.id === "history") {
     const messages = frame.payload?.messages || [];
-    const chants = messages.filter(
-      (m) => m.role === "assistant" && JSON.stringify(m.content || "").includes("Om Hanumate Namah"),
+    // Scheduled chants are gateway-injected (totalTokens 0). A human
+    // speaking to the priest legitimately produces a model reply, so
+    // verify the latest injected chant, not the latest chant overall.
+    const injected = messages.filter(
+      (m) =>
+        m.role === "assistant" &&
+        m.model === "gateway-injected" &&
+        JSON.stringify(m.content || "").includes("Om Hanumate Namah"),
     );
-    const last = chants[chants.length - 1];
+    const last = injected[injected.length - 1];
     if (!last) {
-      console.error("pooja chant verify: no chant message found");
+      console.error("pooja chant verify: no injected chant message found");
       finish(1);
     }
     console.log(
-      `pooja chant verify: ${chants.length} chant(s), latest totalTokens=${last.usage?.totalTokens}, model=${last.model}`,
+      `pooja chant verify: ${injected.length} injected chant(s), latest totalTokens=${last.usage?.totalTokens}`,
     );
     finish(last.usage?.totalTokens === 0 ? 0 : 1);
   }
