@@ -246,6 +246,17 @@ while true; do
   sleep 10
 done
 
+# Exec approvals live in the gateway's SQLite store once migrated;
+# the seeded exec-approvals.json file alone is ignored (observed
+# 2026-12-06: Strike agents had no allowlist in the store and chat
+# exec waited on approvals that never came). Push the seeded file
+# into the gateway store on every deploy.
+if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs approvals set --gateway --file /home/node/.openclaw/exec-approvals.json >/dev/null 2>&1; then
+  log "exec approvals applied to gateway store"
+else
+  fail "could not apply exec approvals to gateway store"
+fi
+
 # Ensure pop-amma's daily disk-check cron exists in the gateway's
 # canonical store (the legacy jobs.json seed alone is not reliable
 # once the gateway has migrated cron state into SQLite).

@@ -139,9 +139,9 @@ for (const [id, skill] of Object.entries(expect)) {
   if (e.workspace !== `/home/node/.openclaw/workspace-${id}`) process.exit(1);
   if (e.agentDir !== `/home/node/.openclaw/agents/${id}/agent`) process.exit(1);
   if (e.model?.primary !== "openai/gpt-6-luna") process.exit(1);
-  if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "session_status"])) process.exit(1);
+  if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "process", "session_status"])) process.exit(1);
   const ex = e.tools?.exec;
-  if (ex?.security !== "allowlist" || ex?.ask !== "on-miss" || ex?.host !== "gateway") process.exit(1);
+  if (ex?.security !== "allowlist" || ex?.ask !== "off" || ex?.host !== "gateway") process.exit(1);
   if (JSON.stringify(e.skills) !== JSON.stringify([skill])) process.exit(1);
 }
 '; then
@@ -210,6 +210,7 @@ if (a.version !== 1) process.exit(1);
 const expect = {
   "strike-picker": [
     "python3 skills/strike-pick/scripts/run.py --now",
+    "python3 skills/strike-pick/scripts/run.py --now *",
     "python3 skills/strike-pick/scripts/run.py --input * --mode REPLAY --decision-time *",
     "python3 skills/strike-pick/scripts/run.py --input * --mode REPLAY --decision-time * --output *",
   ],
@@ -218,7 +219,7 @@ const expect = {
 };
 for (const [id, patterns] of Object.entries(expect)) {
   const e = a.agents?.[id];
-  if (!e || e.security !== "allowlist" || e.ask !== "on-miss") process.exit(1);
+  if (!e || e.security !== "allowlist" || e.ask !== "off") process.exit(1);
   const actual = (e.allowlist || []).map((x) => x.pattern);
   if (JSON.stringify(actual) !== JSON.stringify(patterns)) process.exit(1);
 }
@@ -226,6 +227,13 @@ for (const [id, patterns] of Object.entries(expect)) {
   pass "Strike Picker has exact --now and bounded REPLAY approvals"
 else
   fail "Strike exec approvals are missing or widened"
+fi
+# The gateway enforces approvals from its SQLite store, not the
+# seeded file; assert the store carries the Strike allowlist too.
+if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs approvals get --json 2>/dev/null | grep -q 'strike-picker'; then
+  pass "gateway approvals store carries Strike allowlist"
+else
+  fail "gateway approvals store is missing Strike allowlist"
 fi
 
 # 15. Department network boundary: gateway attached to the internal

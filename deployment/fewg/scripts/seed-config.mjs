@@ -210,7 +210,10 @@ if (mode === "openclaw") {
           },
           tools: {
             alsoAllow: ["exec", "process", "session_status"],
-            exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
+            // ask off: non-allowlisted commands deny immediately
+            // instead of waiting 90s for an approver who may not be
+            // in the chat session (observed 2026-12-06).
+            exec: { security: "allowlist", ask: "off", host: "gateway" },
           },
           skills: [skillKey],
         },
@@ -266,7 +269,7 @@ if (mode === "openclaw") {
         {
           ...((approvals.agents || {})[id] || {}),
           security: "allowlist",
-          ask: "on-miss",
+          ask: "off",
           allowlist: id === "strike-picker"
             ? [
                 { pattern: `python3 skills/${skillKey}/scripts/run.py --now` },
