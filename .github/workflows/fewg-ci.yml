@@ -62,7 +62,10 @@ jobs:
 
       - name: Verify Production Broker Manager in a plain chat on the pinned gateway
         run: |
-          node --experimental-default-type=module --test deployment/fewg/broker-manager/tests/tool.test.mjs
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -v "$PWD/deployment/fewg/broker-manager:/ci-broker:ro" --entrypoint node \
+            ghcr.io/openclaw/openclaw@sha256:f9b7242693175e4f78ebc2e2a8d531ab774b8e1ec8acdd0859c4c9b166ff90f4 \
+            --test /ci-broker/tests/tool.test.mjs
           bash deployment/fewg/broker-manager/tests/gateway-chat.sh default
           bash deployment/fewg/broker-manager/tests/gateway-chat.sh direct
 
