@@ -139,7 +139,7 @@ for (const [id, skill] of Object.entries(expect)) {
   if (e.workspace !== `/home/node/.openclaw/workspace-${id}`) process.exit(1);
   if (e.agentDir !== `/home/node/.openclaw/agents/${id}/agent`) process.exit(1);
   if (e.model?.primary !== "openai/gpt-6-luna") process.exit(1);
-  if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "session_status"])) process.exit(1);
+  if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "process", "session_status"])) process.exit(1);
   const ex = e.tools?.exec;
   if (ex?.security !== "allowlist" || ex?.ask !== "on-miss" || ex?.host !== "gateway") process.exit(1);
   if (JSON.stringify(e.skills) !== JSON.stringify([skill])) process.exit(1);
@@ -210,6 +210,7 @@ if (a.version !== 1) process.exit(1);
 const expect = {
   "strike-picker": [
     "python3 skills/strike-pick/scripts/run.py --now",
+    "python3 skills/strike-pick/scripts/run.py --now *",
     "python3 skills/strike-pick/scripts/run.py --input * --mode REPLAY --decision-time *",
     "python3 skills/strike-pick/scripts/run.py --input * --mode REPLAY --decision-time * --output *",
   ],
