@@ -459,7 +459,7 @@ if (mode === "openclaw") {
         creature: "housekeeping caretaker",
         vibe: "warm, tidy, dependable",
         userContext:
-          "pop-amma is an employee agent of Fewg working on the Housekeeping floor.",
+          "pop-amma is an employee agent of Fewg working on the Production floor.",
         commandMode: "ask",
       },
       {

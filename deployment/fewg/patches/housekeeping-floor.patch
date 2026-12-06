@@ -18,8 +18,8 @@ build fails loudly instead of silently dropping the floor.
    },
 +  {
 +    id: "housekeeping",
-+    label: "Housekeeping",
-+    shortLabel: "Housekeeping",
++    label: "Production",
++    shortLabel: "Production",
 +    provider: "openclaw",
 +    kind: "runtime",
 +    zone: "building",
