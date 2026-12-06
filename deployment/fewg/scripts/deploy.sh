@@ -177,6 +177,12 @@ prep_volume fewg-claw3d-caddy-config 0:0 755 "/mnt"
   -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
   -v "$DEPLOY_DIR/agents:/fewg-agents:ro" \
   --entrypoint node fewg-openclaw /fewg-scripts/seed-config.mjs openclaw
+# Stop Studio before seeding its settings: a running Studio persists
+# its in-memory settings and can overwrite the seed (observed
+# 2026-12-06: the old image, which does not know the strike floor,
+# normalized the seeded officeFloors and dropped the strike
+# gatewayUrl before the new container started).
+"${COMPOSE[@]}" stop fewg-claw3d >/dev/null 2>&1 || true
 # The claw3d service env has no gateway token (runtime reads it from the
 # seeded settings); pass it explicitly for the seed run only.
 "${COMPOSE[@]}" run --rm --no-deps \
