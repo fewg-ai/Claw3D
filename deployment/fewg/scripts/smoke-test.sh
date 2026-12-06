@@ -141,7 +141,7 @@ for (const [id, skill] of Object.entries(expect)) {
   if (e.model?.primary !== "openai/gpt-6-luna") process.exit(1);
   if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "process", "session_status"])) process.exit(1);
   const ex = e.tools?.exec;
-  if (ex?.mode !== "auto" || ex?.host !== "gateway") process.exit(1);
+  if (ex?.mode !== "full" || ex?.host !== "gateway") process.exit(1);
   if (JSON.stringify(e.skills) !== JSON.stringify([skill])) process.exit(1);
 }
 '; then
@@ -219,7 +219,7 @@ const expect = {
 };
 for (const [id, patterns] of Object.entries(expect)) {
   const e = a.agents?.[id];
-  if (!e || e.mode !== "auto") process.exit(1);
+  if (!e || e.mode !== "full") process.exit(1);
   const actual = (e.allowlist || []).map((x) => x.pattern);
   if (JSON.stringify(actual) !== JSON.stringify(patterns)) process.exit(1);
 }
