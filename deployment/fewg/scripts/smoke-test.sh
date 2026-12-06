@@ -228,6 +228,13 @@ for (const [id, patterns] of Object.entries(expect)) {
 else
   fail "Strike exec approvals are missing or widened"
 fi
+# The gateway enforces approvals from its SQLite store, not the
+# seeded file; assert the store carries the Strike allowlist too.
+if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs approvals get --json 2>/dev/null | grep -q 'strike-picker'; then
+  pass "gateway approvals store carries Strike allowlist"
+else
+  fail "gateway approvals store is missing Strike allowlist"
+fi
 
 # 15. Department network boundary: gateway attached to the internal
 # Strike network, Studio not attached, trustedProxies unchanged.
