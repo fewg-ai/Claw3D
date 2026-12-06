@@ -1,0 +1,143 @@
+{
+  "record_type": "snapshot",
+  "contract_version": "1.0",
+  "input_kind": "deterministic_test",
+  "snapshot_id": "t0-synthetic-snapshot-001",
+  "instrument_identity": {
+    "exchange": "TEST-EXCHANGE",
+    "security_id": "TEST-UNDERLYING-001",
+    "test_label": "synthetic-only-not-a-live-instrument"
+  },
+  "dataset_context": {
+    "dataset_id": "t0-synthetic-fixture-v1",
+    "dataset_label": "synthetic deterministic test fixture only; not market data"
+  },
+  "provenance": {
+    "source_id": "tests-only-explicit-fixture",
+    "source_timestamp": "2026-12-05T09:59:59+05:30",
+    "receipt_timestamp": "2026-12-05T10:00:00+05:30"
+  },
+  "feed_health": {
+    "evidence_status": "observed",
+    "contract_state": "known",
+    "value": "HEALTHY",
+    "units": {},
+    "source_ref": "synthetic-test-feed-health"
+  },
+  "chain_age": {
+    "evidence_status": "observed",
+    "contract_state": "known",
+    "value": 6.5,
+    "units": {
+      "value": "seconds"
+    },
+    "source_ref": "synthetic-test-chain-age"
+  },
+  "evidence": {
+    "underlying_quote": {
+      "evidence_status": "observed",
+      "contract_state": "known",
+      "value": {
+        "spot": 45500
+      },
+      "units": {
+        "spot": "index_points"
+      },
+      "source_ref": "synthetic-test-underlying-quote"
+    },
+    "option_chain": {
+      "evidence_status": "observed",
+      "contract_state": "known",
+      "value": {
+        "contracts": [
+          {"security_id": "SYN-CE-45350", "expiry": "2026-12-10", "strike": 45350, "right": "CE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-CE-45400", "expiry": "2026-12-10", "strike": 45400, "right": "CE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-CE-45450", "expiry": "2026-12-10", "strike": 45450, "right": "CE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-CE-45500", "expiry": "2026-12-10", "strike": 45500, "right": "CE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-CE-45550", "expiry": "2026-12-10", "strike": 45550, "right": "CE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-CE-45600", "expiry": "2026-12-10", "strike": 45600, "right": "CE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-CE-45650", "expiry": "2026-12-10", "strike": 45650, "right": "CE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-PE-45350", "expiry": "2026-12-10", "strike": 45350, "right": "PE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-PE-45400", "expiry": "2026-12-10", "strike": 45400, "right": "PE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-PE-45450", "expiry": "2026-12-10", "strike": 45450, "right": "PE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-PE-45500", "expiry": "2026-12-10", "strike": 45500, "right": "PE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-PE-45550", "expiry": "2026-12-10", "strike": 45550, "right": "PE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-PE-45600", "expiry": "2026-12-10", "strike": 45600, "right": "PE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65},
+          {"security_id": "SYN-PE-45650", "expiry": "2026-12-10", "strike": 45650, "right": "PE", "quote_receipt_timestamp": "2026-12-05T10:00:00+05:30", "bid_paise": 10000, "ask_paise": 10100, "lot_size": 65}
+        ]
+      },
+      "units": {
+        "strike": "index_points",
+        "price": "paise_per_unit",
+        "lot_size": "units_per_lot"
+      },
+      "source_ref": "synthetic-test-option-chain"
+    },
+    "greeks": {
+      "evidence_status": "observed",
+      "contract_state": "known",
+      "value": {
+        "by_security_id": {
+          "SYN-CE-45350": {"delta": 0.62},
+          "SYN-CE-45400": {"delta": 0.58},
+          "SYN-CE-45450": {"delta": 0.54},
+          "SYN-CE-45500": {"delta": 0.50},
+          "SYN-CE-45550": {"delta": 0.46},
+          "SYN-CE-45600": {"delta": 0.42},
+          "SYN-CE-45650": {"delta": 0.38},
+          "SYN-PE-45350": {"delta": -0.38},
+          "SYN-PE-45400": {"delta": -0.42},
+          "SYN-PE-45450": {"delta": -0.46},
+          "SYN-PE-45500": {"delta": -0.50},
+          "SYN-PE-45550": {"delta": -0.54},
+          "SYN-PE-45600": {"delta": -0.58},
+          "SYN-PE-45650": {"delta": -0.62}
+        }
+      },
+      "units": {
+        "delta": "delta_ratio"
+      },
+      "source_ref": "synthetic-test-greeks"
+    },
+    "depth": {
+      "evidence_status": "observed",
+      "contract_state": "known",
+      "value": {
+        "by_security_id": {
+          "SYN-CE-45350": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-CE-45400": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-CE-45450": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-CE-45500": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-CE-45550": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-CE-45600": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-CE-45650": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-PE-45350": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-PE-45400": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-PE-45450": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-PE-45500": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-PE-45550": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-PE-45600": {"bid_qty_lots": 2, "ask_qty_lots": 2},
+          "SYN-PE-45650": {"bid_qty_lots": 2, "ask_qty_lots": 2}
+        }
+      },
+      "units": {
+        "quantity": "lots"
+      },
+      "source_ref": "synthetic-test-depth"
+    },
+    "trade_tape": {
+      "evidence_status": "unavailable",
+      "contract_state": "unknown",
+      "value": null,
+      "units": {},
+      "source_ref": null
+    },
+    "position": {
+      "evidence_status": "unavailable",
+      "contract_state": "unknown",
+      "value": null,
+      "units": {},
+      "source_ref": null
+    }
+  }
+}

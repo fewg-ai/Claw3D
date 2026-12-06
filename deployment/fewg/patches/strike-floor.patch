@@ -1,0 +1,37 @@
+FEWG build-time patch: add a "strike" office floor bound to the
+OpenClaw gateway as the labelled landing floor for the Strike
+Pickers department. Applied in Dockerfile.fewg after the
+housekeeping floor patch; the repository copy of upstream source
+stays untouched. If upstream floors.ts drifts, the build fails
+loudly instead of silently dropping the floor. Note: floors do not
+filter the agent roster (hydration lists every gateway agent on
+every OpenClaw floor); this floor is a labelled landing place, not
+an isolation boundary.
+--- a/src/lib/office/floors.ts	2026-12-06 08:29:43.143462372 +0530
++++ b/src/lib/office/floors.ts	2026-12-06 08:29:43.185071525 +0530
+@@ -12,6 +12,7 @@
+   | "lobby"
+   | "openclaw-ground"
+   | "housekeeping"
++  | "strike"
+   | "hermes-first"
+   | "local-runtime"
+   | "claw3d-runtime"
+@@ -69,6 +70,17 @@
+     runtimeProfileId: "openclaw-default",
+   },
+   {
++    id: "strike",
++    label: "Strike Pickers",
++    shortLabel: "Strike",
++    provider: "openclaw",
++    kind: "runtime",
++    zone: "building",
++    enabled: true,
++    sortOrder: 16,
++    runtimeProfileId: "openclaw-default",
++  },
++  {
+     id: "hermes-first",
+     label: "Hermes Floor",
+     shortLabel: "Hermes",

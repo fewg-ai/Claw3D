@@ -1,0 +1,78 @@
+{
+  "record_type": "snapshot",
+  "contract_version": "1.0",
+  "input_kind": "deterministic_test",
+  "snapshot_id": "t0-synthetic-unresolved-health",
+  "instrument_identity": {
+    "exchange": "TEST-EXCHANGE",
+    "security_id": "TEST-UNDERLYING-001",
+    "test_label": "synthetic-only-not-a-live-instrument"
+  },
+  "dataset_context": {
+    "dataset_id": "t0-synthetic-fixture-v1",
+    "dataset_label": "synthetic deterministic test fixture only; not market data"
+  },
+  "provenance": {
+    "source_id": "tests-only-explicit-fixture",
+    "source_timestamp": "2026-12-05T09:59:59+05:30",
+    "receipt_timestamp": "2026-12-05T10:00:00+05:30"
+  },
+  "feed_health": {
+    "evidence_status": "observed",
+    "contract_state": "known",
+    "value": "DEGRADED",
+    "units": {},
+    "source_ref": "synthetic-test-feed-health"
+  },
+  "chain_age": {
+    "evidence_status": "unavailable",
+    "contract_state": "unknown",
+    "value": null,
+    "units": {},
+    "source_ref": null
+  },
+  "evidence": {
+    "underlying_quote": {
+      "evidence_status": "unavailable",
+      "contract_state": "unknown",
+      "value": null,
+      "units": {},
+      "source_ref": null
+    },
+    "option_chain": {
+      "evidence_status": "unavailable",
+      "contract_state": "unknown",
+      "value": null,
+      "units": {},
+      "source_ref": null
+    },
+    "greeks": {
+      "evidence_status": "unavailable",
+      "contract_state": "unknown",
+      "value": null,
+      "units": {},
+      "source_ref": null
+    },
+    "depth": {
+      "evidence_status": "unavailable",
+      "contract_state": "unknown",
+      "value": null,
+      "units": {},
+      "source_ref": null
+    },
+    "trade_tape": {
+      "evidence_status": "unavailable",
+      "contract_state": "unknown",
+      "value": null,
+      "units": {},
+      "source_ref": null
+    },
+    "position": {
+      "evidence_status": "unavailable",
+      "contract_state": "unknown",
+      "value": null,
+      "units": {},
+      "source_ref": null
+    }
+  }
+}
