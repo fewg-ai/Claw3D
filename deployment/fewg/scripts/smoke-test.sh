@@ -304,6 +304,13 @@ else
 fi
 
 chant_cron="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null || true)"
+chant_count="$(printf '%s' "$chant_cron" | grep -o '"name": "pooja priest hanuman chant"' | wc -l)"
+disk_count="$(printf '%s' "$chant_cron" | grep -o '"name": "pop-amma daily disk check"' | wc -l)"
+if [ "$chant_count" -eq 1 ] && [ "$disk_count" -eq 1 ]; then
+  pass "exactly one pooja chant cron and one pop-amma disk cron (no deploy duplicates)"
+else
+  fail "cron duplicates: pooja chant x$chant_count, pop-amma disk x$disk_count (expected 1 each)"
+fi
 if contains "$chant_cron" "pooja priest hanuman chant" &&
    "${COMPOSE[@]}" exec -T fewg-openclaw node /home/node/.openclaw/scripts/pooja-chant.mjs >/dev/null 2>&1 &&
    "${COMPOSE[@]}" exec -T fewg-openclaw node /home/node/.openclaw/scripts/pooja-chant.mjs --verify >/dev/null 2>&1; then
