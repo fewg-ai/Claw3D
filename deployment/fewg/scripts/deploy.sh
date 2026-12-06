@@ -249,7 +249,7 @@ done
 # Ensure pop-amma's daily disk-check cron exists in the gateway's
 # canonical store (the legacy jobs.json seed alone is not reliable
 # once the gateway has migrated cron state into SQLite).
-if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list 2>/dev/null | grep -q "pop-amma daily disk c"; then
+if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null | grep -q '"name": "pop-amma daily disk check"'; then
   log "pop-amma daily disk cron already present"
 else
   "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
@@ -277,8 +277,10 @@ fi
 
 # Pooja chant: zero-AI command payload every 5 minutes. The script
 # injects the mantra into the priest session via the gateway's
-# chat.inject (totalTokens 0); no model turn runs.
-if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list 2>/dev/null | grep -q "pooja priest hanuman chant"; then
+# chat.inject (totalTokens 0); no model turn runs. Presence is checked
+# in JSON output: the text table truncates long names, which made the
+# old grep miss existing jobs and add a duplicate on every deploy.
+if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null | grep -q '"name": "pooja priest hanuman chant"'; then
   log "pooja chant cron already present"
 else
   "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
