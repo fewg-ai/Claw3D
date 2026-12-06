@@ -382,7 +382,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates option strike candidates offline against labelled snapshots; all output is diagnostic and non-publishable.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; all output is diagnostic and non-publishable.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -419,11 +419,11 @@ if (mode === "openclaw") {
         id: "strike-picker",
         title: "Strike Picker",
         purpose:
-          "Evaluate option strike candidates deterministically against explicitly labelled local snapshots and return candidate evidence.",
+          "Report independently checked CE and PE strikes from the same NIFTY snapshot. The two sides need not have the same strike.",
         soul: "Precise and evidence-first. A blocked or empty result with an exact reason code is a good answer; candidates are proposals for independent checking, never conclusions.",
         responsibilities: [
-          "Run the strike-pick skill on one labelled snapshot in REPLAY mode",
-          "Report candidates, premiums, and rejection reasons faithfully",
+          "Use the strike-pick skill's approved --now command for current data, or REPLAY for a labelled local snapshot",
+          "Report each verified side; if the other has no candidate, give its filter reason instead of a strike",
           "Keep every output non-publishable; never place or imply an order",
         ],
         collaborators: ["strike-checker", "Fewg team"],

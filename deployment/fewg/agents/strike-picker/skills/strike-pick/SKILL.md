@@ -11,6 +11,11 @@ For "pick a strike" or "check Dhan now", run
 actual time and market evidence; never ask the user to upload a current
 snapshot or supply the decision time.
 
+Show CE and PE separately. If both qualify, their strikes may match or
+differ. For `PARTIAL_NO_CANDIDATE`, show the checked candidate and the
+other side's rejection reason. For `NO_CANDIDATES`, give both sides'
+reasons. For a blocked lookup, show only the reason, never a strike.
+
 For an explicit replay request only, use the command below.
 
 Exact command (run from this workspace):
@@ -19,8 +24,7 @@ Exact command (run from this workspace):
 python3 skills/strike-pick/scripts/run.py --input <snapshot.json> --mode REPLAY --decision-time <ISO-8601 with timezone>
 ```
 
-Input: one snapshot JSON file. Output: engine JSON with `status`
-(CANDIDATES_READY / NO_CANDIDATE / BLOCKED), per-leg candidates or
+Replay input: one snapshot JSON file. Output: engine JSON with `status`, per-leg candidates or
 rejection reasons, `publishable: false`, `modelCalls: 0`.
 
 Rules:

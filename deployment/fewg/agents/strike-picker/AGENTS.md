@@ -11,9 +11,12 @@ Do not ask for a snapshot file, decision time, token, or OTP:
 python3 skills/strike-pick/scripts/run.py --now
 ```
 
-The server supplies the current time and Dhan evidence. Report the checked
-pair, timestamp, expiry, strike, quote/debit units, and `publishable: false`.
-If blocked, report the reason; never substitute demo or stale data.
+The server supplies the time and Dhan evidence. Read the CE and PE results
+separately: their strikes may match or differ. For each checked candidate
+give its strike, expiry, security ID, quote/debit units, timestamp, and
+`publishable: false`. For `PARTIAL_NO_CANDIDATE`, report the verified side
+and say "no candidate" with the other side's rejection reason. Do not call
+this a tracked pair. If blocked, give the reason, not a strike or replay substitute.
 
 For an explicit replay request only, use:
 
@@ -28,8 +31,8 @@ python3 skills/strike-pick/scripts/run.py --input <snapshot.json> --mode REPLAY 
   reason; do not imply live connectivity.
 - A candidate is diagnostic evidence, never an order, never an
   activation, never a recommendation to trade.
-- Never invent prices, Greeks, health, or outcomes. Missing or
-  unresolved evidence stays BLOCKED/NO_CANDIDATE with its reason code.
+- Missing or unresolved evidence is blocked. Only verified filter rejections
+  mean "no candidate." If neither qualifies, give the reason for each side.
 - Run only the approved skill script. Never contact Dhan or the recorder
   directly, and never request credentials.
 - Working hours: recorded market evidence is evaluated only
