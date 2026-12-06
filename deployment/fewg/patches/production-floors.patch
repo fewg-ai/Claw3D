@@ -1,0 +1,48 @@
+diff --git a/src/lib/office/floors.ts b/src/lib/office/floors.ts
+index fa27d3e..77b7546 100644
+--- a/src/lib/office/floors.ts
++++ b/src/lib/office/floors.ts
+@@ -10,6 +10,7 @@ export type FloorZone = "building" | "outside";
+ 
+ export type FloorId =
+   | "lobby"
++  | "production"
+   | "openclaw-ground"
+   | "hermes-first"
+   | "local-runtime"
+@@ -41,7 +42,7 @@ export const OFFICE_FLOORS: readonly FloorDefinition[] = [
+     provider: "demo",
+     kind: "lobby",
+     zone: "building",
+-    enabled: true,
++    enabled: false,
+     sortOrder: 0,
+     runtimeProfileId: null,
+   },
+@@ -52,6 +53,17 @@ export const OFFICE_FLOORS: readonly FloorDefinition[] = [
+     provider: "openclaw",
+     kind: "runtime",
+     zone: "building",
++    enabled: false,
++    sortOrder: 10,
++    runtimeProfileId: "openclaw-default",
++  },
++  {
++    id: "production",
++    label: "Production",
++    shortLabel: "Production",
++    provider: "openclaw",
++    kind: "runtime",
++    zone: "building",
+     enabled: true,
+     sortOrder: 10,
+     runtimeProfileId: "openclaw-default",
+@@ -135,7 +147,7 @@ export const OFFICE_FLOORS: readonly FloorDefinition[] = [
+   },
+ ] as const;
+ 
+-export const DEFAULT_ACTIVE_FLOOR_ID: FloorId = "lobby";
++export const DEFAULT_ACTIVE_FLOOR_ID: FloorId = "production";
+ 
+ const FLOOR_BY_ID: Readonly<Record<FloorId, FloorDefinition>> = OFFICE_FLOORS.reduce(
+   (acc, floor) => {

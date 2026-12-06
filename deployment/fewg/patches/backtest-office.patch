@@ -165,17 +165,17 @@
 --- a/src/lib/office/floors.ts
 +++ b/src/lib/office/floors.ts
 @@ -13,6 +13,7 @@
+   | "production"
    | "openclaw-ground"
-   | "housekeeping"
-   | "strike"
-+  | "fewg-backtest"
-   | "pooja"
    | "hermes-first"
++  | "fewg-backtest"
    | "local-runtime"
+   | "claw3d-runtime"
+   | "custom-second"
 @@ -82,6 +83,17 @@
-     runtimeProfileId: "openclaw-default",
-   },
    {
+     id: "local-runtime",
+     label: "Local Runtime Floor",
 +    id: "fewg-backtest",
 +    label: "Fewg Backtest",
 +    shortLabel: "Backtest",
@@ -183,13 +183,13 @@
 +    kind: "runtime",
 +    zone: "building",
 +    enabled: true,
-+    sortOrder: 18,
++    sortOrder: 20,
 +    runtimeProfileId: "fewg-backtest",
 +  },
 +  {
-     id: "pooja",
-     label: "Pooja Room",
-     shortLabel: "Pooja",
+     shortLabel: "Local",
+     provider: "local",
+     kind: "runtime",
 --- a/src/features/office/components/OfficeFloorNav.tsx
 +++ b/src/features/office/components/OfficeFloorNav.tsx
 @@ -21,6 +21,8 @@

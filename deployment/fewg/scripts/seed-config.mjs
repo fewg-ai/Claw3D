@@ -375,43 +375,20 @@ if (mode === "openclaw") {
       },
     },
   };
-  // Bind the Housekeeping floor to the same gateway (floor definition is
-  // added at image build time by the FEWG floor patch).
+  // Exactly two floors (owner direction 2026-12-06): Production on
+  // this gateway (pop-amma, the Strike trio, pooja-priest) and
+  // Backtest on its own gateway (seeded separately). Retired floor
+  // bindings are deleted explicitly; the seed merge would otherwise
+  // keep them forever.
+  const priorFloors = { ...(settings.officeFloors || {}) };
+  delete priorFloors.housekeeping;
+  delete priorFloors.strike;
+  delete priorFloors.pooja;
   settings.officeFloors = {
-    ...(settings.officeFloors || {}),
-    "openclaw-ground": {
-      ...((settings.officeFloors || {})["openclaw-ground"] || {}),
-      gatewayUrl: "ws://fewg-openclaw:18789",
-    },
-    housekeeping: {
-      ...((settings.officeFloors || {}).housekeeping || {}),
-      floorId: "housekeeping",
-      provider: "openclaw",
-      runtimeProfileId: "openclaw-default",
-      gatewayUrl: "ws://fewg-openclaw:18789",
-      status: "idle",
-      lastKnownGoodAt: null,
-      lastErrorCode: null,
-      lastErrorMessage: null,
-    },
-    // Strike floor: labelled landing floor for the Strike Pickers
-    // department, same gateway. Floors do not filter the roster;
-    // every gateway agent lists on every OpenClaw floor.
-    strike: {
-      ...((settings.officeFloors || {}).strike || {}),
-      floorId: "strike",
-      provider: "openclaw",
-      runtimeProfileId: "openclaw-default",
-      gatewayUrl: "ws://fewg-openclaw:18789",
-      status: "idle",
-      lastKnownGoodAt: null,
-      lastErrorCode: null,
-      lastErrorMessage: null,
-    },
-    // Pooja Room: home floor of the pooja-priest agent.
-    pooja: {
-      ...((settings.officeFloors || {}).pooja || {}),
-      floorId: "pooja",
+    ...priorFloors,
+    production: {
+      ...(priorFloors.production || {}),
+      floorId: "production",
       provider: "openclaw",
       runtimeProfileId: "openclaw-default",
       gatewayUrl: "ws://fewg-openclaw:18789",
@@ -421,6 +398,9 @@ if (mode === "openclaw") {
       lastErrorMessage: null,
     },
   };
+  if (["lobby", "openclaw-ground", "housekeeping", "strike", "pooja"].includes(settings.activeFloorId)) {
+    settings.activeFloorId = "production";
+  }
   // Default company: Fewg. Studio stores office/company preferences
   // per gateway URL, so seed the Fewg company under this gateway key.
   // pop-amma is Fewg's housekeeping employee agent; the stored plan
@@ -429,7 +409,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; all output is diagnostic and non-publishable. The pooja-priest keeps continuous Hanuman pooja in the Pooja Room.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; all output is diagnostic and non-publishable. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -480,7 +460,7 @@ if (mode === "openclaw") {
         creature: "strike picker",
         vibe: "precise, evidence-first",
         userContext:
-          "strike-picker is an employee agent of Fewg in the Strike Pickers department, working on the Strike floor.",
+          "strike-picker is an employee agent of Fewg in the Strike Pickers department, working on the Production floor.",
         commandMode: "ask",
       },
       {
@@ -501,7 +481,7 @@ if (mode === "openclaw") {
         creature: "strike checker",
         vibe: "skeptical, independent",
         userContext:
-          "strike-checker is an employee agent of Fewg in the Strike Pickers department, working on the Strike floor.",
+          "strike-checker is an employee agent of Fewg in the Strike Pickers department, working on the Production floor.",
         commandMode: "ask",
       },
       {
@@ -522,7 +502,7 @@ if (mode === "openclaw") {
         creature: "strike improver",
         vibe: "patient, evidence-only",
         userContext:
-          "strike-improver is an employee agent of Fewg in the Strike Pickers department, working on the Strike floor.",
+          "strike-improver is an employee agent of Fewg in the Strike Pickers department, working on the Production floor.",
         commandMode: "ask",
       },
       {
