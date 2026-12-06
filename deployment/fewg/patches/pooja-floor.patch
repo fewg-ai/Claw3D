@@ -1,0 +1,35 @@
+FEWG build-time patch: add a "pooja" office floor (Pooja Room)
+bound to the OpenClaw gateway, home of the pooja-priest agent who
+keeps continuous Hanuman pooja. Applied in Dockerfile.fewg after
+the strike floor patch; the repository copy of upstream source
+stays untouched. If upstream floors.ts drifts, the build fails
+loudly instead of silently dropping the floor. Note: floors do not
+filter the agent roster; this floor is a labelled landing place.
+--- a/src/lib/office/floors.ts	2026-12-06 09:31:30.293596477 +0530
++++ b/src/lib/office/floors.ts	2026-12-06 09:31:30.326088788 +0530
+@@ -13,6 +13,7 @@
+   | "openclaw-ground"
+   | "housekeeping"
+   | "strike"
++  | "pooja"
+   | "hermes-first"
+   | "local-runtime"
+   | "claw3d-runtime"
+@@ -81,6 +82,17 @@
+     runtimeProfileId: "openclaw-default",
+   },
+   {
++    id: "pooja",
++    label: "Pooja Room",
++    shortLabel: "Pooja",
++    provider: "openclaw",
++    kind: "runtime",
++    zone: "building",
++    enabled: true,
++    sortOrder: 17,
++    runtimeProfileId: "openclaw-default",
++  },
++  {
+     id: "hermes-first",
+     label: "Hermes Floor",
+     shortLabel: "Hermes",
