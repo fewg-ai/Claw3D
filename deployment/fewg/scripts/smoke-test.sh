@@ -312,6 +312,21 @@ else
   fail "pooja chant cron or zero-AI chant injection failed"
 fi
 
+# 18. Telegram channel (when provisioned): the bot token secret file
+# on the VM is the operator opt-in marker; the gateway must report
+# the channel configured and connected. Channel config lives in the
+# openclaw volume and must survive seed merges.
+if [ -f "$DEPLOY_DIR/secrets/telegram-bot-token" ]; then
+  tg_status="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs channels status 2>/dev/null || true)"
+  if contains "$tg_status" "Telegram default: enabled, configured, running, connected"; then
+    pass "Telegram channel configured and connected"
+  else
+    fail "Telegram channel is provisioned but not connected"
+  fi
+else
+  pass "Telegram channel not provisioned (skipped)"
+fi
+
 if [ "$FAILURES" -gt 0 ]; then
   printf 'SMOKE TESTS FAILED: %s check(s)\n' "$FAILURES" >&2
   exit 1
