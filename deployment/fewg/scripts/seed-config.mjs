@@ -78,6 +78,11 @@ if (mode === "openclaw") {
     },
     controlUi: {
       ...((config.gateway || {}).controlUi || {}),
+      // Control UI is exposed at https://fewg.publicvm.com/openclaw
+      // behind the same oauth2-proxy Google gate as Studio; Caddy
+      // forwards the authenticated email as the trusted-proxy identity.
+      enabled: true,
+      basePath: "/openclaw",
       allowedOrigins: [
         "http://fewg-openclaw:18789",
         "http://localhost:18789",

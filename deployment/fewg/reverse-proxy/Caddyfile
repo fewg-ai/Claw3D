@@ -26,6 +26,34 @@ fewg.publicvm.com {
 		reverse_proxy fewg-oauth2-proxy:4180
 	}
 
+	# OpenClaw Control UI (gateway web app at basePath /openclaw). Same
+	# Google gate as the office; the authenticated email is forwarded as
+	# the gateway's trusted-proxy identity header (gateway.trustedProxies
+	# covers this proxy's network), so the allowlisted operator scopes
+	# apply exactly as they do through Studio.
+	@openclaw path /openclaw /openclaw/*
+	handle @openclaw {
+		request_header -X-Auth-Request-Email
+		request_header -X-Auth-Request-User
+		forward_auth fewg-oauth2-proxy:4180 {
+			uri /oauth2/auth
+			copy_headers X-Auth-Request-User X-Auth-Request-Email
+
+			@unauthenticated status 401
+			handle_response @unauthenticated {
+				redir * /oauth2/sign_in?rd={http.request.uri}
+			}
+		}
+
+		reverse_proxy fewg-openclaw:18789 {
+			flush_interval -1
+			transport http {
+				dial_timeout 10s
+				response_header_timeout 120s
+			}
+		}
+	}
+
 	handle {
 		# Never carry an identity supplied by the browser through forward_auth.
 		request_header -X-Auth-Request-Email
