@@ -154,6 +154,7 @@ if (mode === "openclaw") {
           "nvksathriyan@gmail.com",
           "prabhus.8990@gmail.com",
           "gopimuthukumar@gmail.com",
+          "hifriedz@gmail.com",
         ].map((email) => [
           email,
           [
