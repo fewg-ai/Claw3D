@@ -35,6 +35,96 @@ function writeJson(path, value) {
   writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
 }
 
+// Telegram (Claw3D #33 item 9). deploy.sh copies the VM secret
+// secrets/telegram-bot-token into the gateway volume at this path; the
+// config references it by path only, so openclaw.json (snapshotted
+// into release bundles) never carries the token. Without the copy the
+// channel config is left alone, except a channel this seed manages,
+// which is disabled because its token was withdrawn.
+const TELEGRAM_TOKEN_FILE = "/home/node/.openclaw/fewg-secrets/telegram-bot-token";
+const TELEGRAM_SENDER = /^(tg:|telegram:)?[0-9]{1,20}$/;
+
+function telegramAllowFrom(raw) {
+  if (raw === undefined || raw.trim() === "") return null;
+  const entries = raw.split(",").map((entry) => entry.trim()).filter(Boolean);
+  if (entries.length === 0 || !entries.every((entry) => TELEGRAM_SENDER.test(entry))) {
+    console.error("FEWG_TELEGRAM_ALLOW_FROM must be comma-separated numeric Telegram user ids (optionally tg:-prefixed)");
+    process.exit(1);
+  }
+  return [...new Set(entries)];
+}
+
+// Re-seeding an unchanged job must not rewrite its timestamps, so two
+// consecutive deploys leave jobs.json byte-identical (#33 item 5).
+function stableCronJob(existing, job) {
+  if (!existing) return job;
+  const strip = (entry) => {
+    const copy = { ...entry };
+    delete copy.createdAtMs;
+    delete copy.updatedAtMs;
+    return JSON.stringify(copy);
+  };
+  const createdAtMs = existing.createdAtMs ?? job.createdAtMs;
+  if (strip(existing) === strip(job)) {
+    return { ...job, createdAtMs, updatedAtMs: existing.updatedAtMs ?? job.updatedAtMs };
+  }
+  return { ...job, createdAtMs };
+}
+
+// A "*" entry admits every sender whatever the DM policy (OpenClaw
+// isSenderIdAllowed), so the seed strips it along with open policies,
+// at the channel root and in every account override.
+const CLOSED_DM_POLICIES = ["pairing", "allowlist", "disabled"];
+
+function closeTelegramAccess(scope, rootLevel) {
+  const closed = { ...scope };
+  for (const key of ["allowFrom", "groupAllowFrom"]) {
+    if (Array.isArray(closed[key])) closed[key] = closed[key].filter((entry) => String(entry).trim() !== "*");
+  }
+  if (closed.dmPolicy !== undefined || rootLevel) {
+    if (!CLOSED_DM_POLICIES.includes(closed.dmPolicy)) closed.dmPolicy = "pairing";
+  }
+  if (closed.groupPolicy === "open") closed.groupPolicy = "allowlist";
+  return closed;
+}
+
+function seedTelegram(config) {
+  const channels = { ...(config.channels || {}) };
+  const prior = channels.telegram || {};
+  if (!existsSync(TELEGRAM_TOKEN_FILE)) {
+    if (prior.tokenFile === TELEGRAM_TOKEN_FILE) {
+      config.channels = { ...channels, telegram: { ...prior, enabled: false } };
+      console.log("telegram token withdrawn; managed channel disabled");
+    } else {
+      console.log("telegram not provisioned; channel config left as-is");
+    }
+    return;
+  }
+  const telegram = closeTelegramAccess({ ...prior, enabled: true, tokenFile: TELEGRAM_TOKEN_FILE }, true);
+  delete telegram.botToken;
+  if (telegram.accounts && typeof telegram.accounts === "object") {
+    telegram.accounts = Object.fromEntries(
+      Object.entries(telegram.accounts).map(([id, account]) => [id, closeTelegramAccess(account || {}, false)]),
+    );
+    // The default account resolves its own token before the channel
+    // root; drop inline overrides so the managed file is authoritative.
+    if (telegram.accounts.default) {
+      delete telegram.accounts.default.botToken;
+      delete telegram.accounts.default.tokenFile;
+    }
+  }
+  // Owner DM access survives a volume rebuild only if it is seeded;
+  // pairing approvals live in the gateway state database.
+  const allowFrom = telegramAllowFrom(process.env.FEWG_TELEGRAM_ALLOW_FROM);
+  if (allowFrom) telegram.allowFrom = allowFrom;
+  if (telegram.dmPolicy === "allowlist" && !(telegram.allowFrom || []).length) telegram.dmPolicy = "pairing";
+  config.channels = { ...channels, telegram };
+  console.log(
+    `telegram channel seeded (tokenFile, dmPolicy ${telegram.dmPolicy}` +
+      `${allowFrom ? `, ${allowFrom.length} seeded allowFrom` : ""})`,
+  );
+}
+
 if (mode === "openclaw") {
   const path = "/home/node/.openclaw/openclaw.json";
   const config = readJson(path);
@@ -247,6 +337,7 @@ if (mode === "openclaw") {
       skills: [],
     },
   };
+  seedTelegram(config);
   writeJson(path, config);
 
   // Exec approvals: pop-amma runs df (and only df) without prompts;
@@ -369,7 +460,7 @@ if (mode === "openclaw") {
         "Run the daily housekeeping disk check now: execute `df -h /` and `df -h`, then report in the format from AGENTS.md (root used/size/percent/available, status OK/WARNING/CRITICAL).",
     },
   };
-  cron.jobs = [...jobs.filter((j) => j.id !== jobId), dailyJob];
+  cron.jobs = [...jobs.filter((j) => j.id !== jobId), stableCronJob(jobs.find((j) => j.id === jobId), dailyJob)];
   writeJson(cronPath, cron);
   console.log("openclaw.json seeded (no heartbeat monitor, tools minimal, pop-amma + daily disk cron)");
 } else if (mode === "claw3d") {

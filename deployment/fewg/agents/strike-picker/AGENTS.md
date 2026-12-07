@@ -38,7 +38,9 @@ python3 skills/strike-pick/scripts/run.py --input <snapshot.json> --mode REPLAY 
 - Working hours: recorded market evidence is evaluated only
   09:00-16:00 Asia/Kolkata on trading days (Mon-Fri, excluding
   NSE holidays). The engine blocks out-of-hours evidence with
-  non_trading_day / trading_holiday / outside_trading_hours;
-  report that verdict faithfully.
+  non_trading_day / trading_holiday / outside_trading_hours. When a
+  result has market_status CLOSED, open the reply with its `message`
+  sentence verbatim (it names the weekend, holiday or hour), then the
+  reason code. Offer no strike or substitute decision time.
 - The 16 internal capabilities (5.1-7.5) are engine internals. Never
   invoke or expose them individually.

@@ -45,7 +45,7 @@ export function seedGateway(dir, emailText) {
     const agentDir = `agents/${id}/agent`;
     const executable = `/opt/fewg/replay/${role}`;
     const command = `${executable} --session-id ID --decision-time ISO8601_WITH_OFFSET`;
-    const policy = `Recorded replay only. In Studio use /replay SESSION_ID DECISION_TIME. Ask for an explicit session ID and timezone-aware decision time. Run exactly \`${command}\`, substituting only those two values. Do not use --now, files, URLs, shell expressions or user-supplied market evidence. No orders, publication, broker access or promotion. ${instruction}`;
+    const policy = `Recorded replay only. In Studio use /replay SESSION_ID DECISION_TIME. Ask for an explicit session ID and timezone-aware decision time. Run exactly \`${command}\`, substituting only those two values. Do not use --now, files, URLs, shell expressions or user-supplied market evidence. No orders, publication, broker access or promotion. If a result has market_status CLOSED, open the reply with its message sentence verbatim, then its reason code; offer no candidate or substitute decision time. ${instruction}`;
     mkdirSync(join(dir, workspace, "skills", skill), { recursive: true, mode: 0o700 });
     mkdirSync(join(dir, agentDir), { recursive: true, mode: 0o700 });
     for (const [file, text] of Object.entries({

@@ -142,7 +142,14 @@ while IFS='=' read -r env_key env_value || [ -n "$env_key" ]; do
               done < "$ENV_FILE"
 
 case "${FEWG_BACKTEST_OFFICE:-0}" in
-  0) ;;
+  0)
+    # A default deploy recreates Studio without the Backtest control
+    # network (#33 item 2: a platform deploy silently detached Studio
+    # from the running Backtest gateway). Refuse instead.
+    if [[ $(docker inspect -f '{{.State.Running}}' fewg-openclaw-backtest 2>/dev/null || true) == true ]]; then
+      fail "the Backtest gateway is running but FEWG_BACKTEST_OFFICE is not 1: this deploy would detach Studio from fewg-backtest-control. Set FEWG_BACKTEST_OFFICE=1 and this release's BACKTEST_STUDIO_DIGEST in $ENV_FILE (docs/fewg/backtest-office.md step 4), or stop the Backtest office first"
+    fi
+    ;;
   1)
     # Operator-prepared external networks; this deploy never starts the gateway or department.
     bash "$DEPLOY_DIR/backtest/networks.sh" check
@@ -206,30 +213,10 @@ prep_volume fewg-claw3d-openclaw-workspace 1000:1000 700 "/mnt"
 prep_volume fewg-claw3d-claw3d-data 1000:1000 755 "/mnt/openclaw"
 prep_volume fewg-claw3d-caddy-data 0:0 755 "/mnt"
 prep_volume fewg-claw3d-caddy-config 0:0 755 "/mnt"
-# The gateway service env must not carry the token (trusted-proxy); pass it explicitly for the seed run only.
-"${COMPOSE[@]}" run --rm --no-deps \
-  -e OPENCLAW_GATEWAY_TOKEN \
-  -e STUDIO_ACCESS_TOKEN \
-  -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
-  -v "$DEPLOY_DIR/agents:/fewg-agents:ro" \
-  --entrypoint node fewg-openclaw /fewg-scripts/seed-config.mjs openclaw
-# Stop Studio before seeding its settings: a running Studio persists
-# its in-memory settings and can overwrite the seed (observed
-# 2026-12-06: the old image, which does not know the strike floor,
-# normalized the seeded officeFloors and dropped the strike
-# gatewayUrl before the new container started).
-"${COMPOSE[@]}" stop fewg-claw3d >/dev/null 2>&1 || true
-# The claw3d service env has no gateway token (runtime reads it from the
-# seeded settings); pass it explicitly for the seed run only.
-"${COMPOSE[@]}" run --rm --no-deps \
-  -e OPENCLAW_GATEWAY_TOKEN \
-  -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
-  --entrypoint node fewg-claw3d /fewg-scripts/seed-config.mjs claw3d
-if [[ ${FEWG_BACKTEST_OFFICE:-0} == 1 ]]; then
-  "${COMPOSE[@]}" run --rm --no-deps -v "$DEPLOY_DIR/backtest/seed.mjs:/fewg-backtest-seed.mjs:ro" \
-    --entrypoint node fewg-claw3d /fewg-backtest-seed.mjs studio
-fi
-log "gateway and studio configuration seeded"
+# Seed phases live in seed-lib.sh so tests/seed-race.sh exercises the same code.
+# shellcheck source=/dev/null
+. "$DEPLOY_DIR/scripts/seed-lib.sh"
+seed_configs
 
 # Apply VM-only agent face photos (never in Git; the fork is public).
 # Drop a square face crop at secrets/<agent-id>-face.jpg on the VM and
@@ -301,78 +288,7 @@ if [ "$DEPLOY_MODE" = "rollback" ]; then
   log "rollback config restored ($restored files); gateway and studio restarted"
 fi
 
-# Cron reconciliation (issue #21): parse the JSON properly and fail
-# closed on lookup errors. A failed or unparseable `cron list` must
-# never be read as "job absent" — that is how duplicate jobs happen.
-cron_list_json() {
-  local out
-  if ! out="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null)"; then
-    fail "cron list lookup failed; refusing to reconcile crons on unknown state"
-  fi
-  if ! printf '%s' "$out" | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then
-    fail "cron list returned unparseable JSON; refusing to reconcile crons"
-  fi
-  printf '%s' "$out"
-}
-cron_id_by_name() {
-  # Exact-name lookup over parsed JSON (scripts/cron_id.py); prints
-  # the id, or nothing when the job is genuinely absent. A parse
-  # failure exits non-zero and fails the deploy (issue #21).
-  cron_list_json | python3 "$DEPLOY_DIR/scripts/cron_id.py" "$1"
-}
-
-# Ensure pop-amma's daily disk-check cron exists in the gateway's
-# canonical store (the legacy jobs.json seed alone is not reliable
-# once the gateway has migrated cron state into SQLite).
-if [ -n "$(cron_id_by_name "pop-amma daily disk check")" ]; then
-  log "pop-amma daily disk cron already present"
-else
-  "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
-    --name "pop-amma daily disk check" --cron "0 9 * * *" --tz Asia/Kolkata \
-    --agent pop-amma --session isolated \
-    --message "Run the daily housekeeping disk check now: execute df -h / and df -h, then report in the format from AGENTS.md (root used/size/percent/available, status OK/WARNING/CRITICAL)." >/dev/null
-  log "pop-amma daily disk cron created"
-fi
-
-# Record the inference account on the disk-check job. A job created
-# before the one-time ChatGPT Plus device-code login has no account
-# bound and its runs fail with "No API key found for provider
-# openai"; binding the model to the Plus profile fixes that. The
-# edit is a no-op once bound, and tolerates failure while the Plus
-# login has not happened yet (re-run any deploy after login).
-disk_id="$(cron_id_by_name "pop-amma daily disk check")"
-if [ -n "$disk_id" ]; then
-  if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$disk_id" \
-    --model "openai/gpt-6-luna@openai:virtualsanjai@gmail.com" >/dev/null 2>&1 ; then
-    log "pop-amma disk cron bound to ChatGPT Plus profile"
-    else
-    log "pop-amma disk cron account binding deferred (Plus login pending?)"
-    fi
-fi
-
-# Pooja chant: zero-AI command payload every 5 minutes. The script
-# injects the mantra into the priest session via the gateway's
-# chat.inject (totalTokens 0); no model turn runs. Presence is checked
-# in JSON output: the text table truncates long names, which made the
-# old grep miss existing jobs and add a duplicate on every deploy.
-if [ -n "$(cron_id_by_name "pooja priest hanuman chant")" ]; then
-  log "pooja chant cron already present"
-else
-  "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
-    --name "pooja priest hanuman chant" --cron "*/5 * * * *" --tz Asia/Kolkata \
-    --agent pooja-priest --session isolated \
-    --command "node /home/node/.openclaw/scripts/pooja-chant.mjs" >/dev/null
-  log "pooja chant cron created"
-fi
-
-# Zero idle tokens: disable the memory-core dreaming promotion job
-# the gateway auto-creates; the disk check stays the only enabled
-# scheduled agent turn.
-dream_id="$(cron_id_by_name "memory-core:memory-dreaming-promotion")"
-if [ -n "$dream_id" ]; then
-  "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron disable "$dream_id" >/dev/null 2>&1 || true
-  log "memory dreaming job disabled (zero idle tokens)"
-fi
+reconcile_crons
 "${COMPOSE[@]}" ps
 log "all containers healthy"
 

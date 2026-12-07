@@ -83,6 +83,13 @@ egress, no host socket, broker credential, operator DB or production volume.
    applies `backtest/studio.overlay.yml`, seeds the scoped Studio file and
    recreates Studio as needed. It never starts the optional gateway. A
    default platform release does not activate this office.
+   **Keep the enrollment while the gateway runs.** A platform deploy with
+   `FEWG_BACKTEST_OFFICE` unset or `0` fails closed while
+   `fewg-openclaw-backtest` is running: without the overlay Studio would
+   lose the control network and silently drop the Backtest floor. To
+   un-enroll, stop the Backtest office first, then deploy with `0`. Smoke
+   check 19 asserts that Studio is on `fewg-backtest-control` at
+   `172.30.254.2` whenever the Backtest gateway is running.
 5. **Verify:** dispatch **FEWG Backtest Office → probe** with both offices
    and departments running. Checks registration, network membership, own
    reachability and cross-denial for both engine and market-data (service
@@ -113,6 +120,22 @@ again and POST only `{skill, mode:"REPLAY", session_id, decision_time}` to
 No `--now`, path, URL, environment override, arbitrary evidence or fallback.
 PASS does not authorize publication; an UNKNOWN result is not a candidate.
 
+**Market closed.** A decision time outside 09:00–16:00 IST on an NSE
+trading day is refused by the engine's trading calendar with
+`market_status: "CLOSED"` and a plain `message`, for example *"Market
+closed: Saturday 5 December 2026 is a weekend, not an NSE trading day.
+Strikes are evaluated only 09:00-16:00 IST, Monday to Friday."* The
+`/replay` reply opens with that sentence, followed by the unchanged JSON
+evidence (reason code included). No substitute decision time is chosen.
+
+**Switching the sealed DB.** Which sealed recording the Backtest engine
+reads is owned by the department release, not by this platform. Follow
+*Switch the sealed Backtest DB* in the department's
+`docs/strike-pickers/TWO_OFFICES.md`. The deploy force-recreates the
+market-data container and asserts the mounted DB SHA-256; `backtest.sh
+verify` repeats that check read-only. The hash must match the reviewed
+export.
+
 **Disposable fixture only:** in an isolated test installation with the
 department's separately generated sealed smoke export, run
 `python3 -B deployment/fewg/backtest/probe.py --test-only-fixture`. Session
@@ -126,8 +149,10 @@ rollout, or equate this test-only outcome with market evidence.
 and returns to HQ against two distinguishable gateway doubles. A separate
 test authenticates to the pinned real OpenClaw gateway on a disposable
 internal bridge and checks each desk's chat response and fixed HTTP POST
-against a recording double. Neither test contacts Google or uses an operator
-dataset; the cross-network and Google checks above are still required.
+against a recording double, including a Saturday `/replay` whose reply must
+open with the plain market-closed sentence. Neither test contacts Google or
+uses an operator dataset; the cross-network and Google checks above are
+still required.
 
 **Stop/rollback:** `stop` in the manual gateway workflow stops only this
 gateway (volume and department remain). Use a previously reviewed gateway
