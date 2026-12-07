@@ -32,7 +32,7 @@ jobs:
             .github/workflows/fewg-backtest-office.yml
 
       - name: Shellcheck deployment scripts
-        run: shellcheck deployment/fewg/scripts/*.sh deployment/fewg/backtest/*.sh deployment/fewg/backtest/tests/*.sh
+        run: shellcheck deployment/fewg/scripts/*.sh deployment/fewg/backtest/*.sh deployment/fewg/backtest/tests/*.sh deployment/fewg/tests/*.sh
 
       - name: Validate Compose configuration
         env:
@@ -57,6 +57,11 @@ jobs:
           python3 -B deployment/fewg/backtest/tests/test_scripts.py
           bash deployment/fewg/backtest/tests/gateway-image.sh
           bash deployment/fewg/backtest/tests/gateway-chat.sh
+
+      - name: Deploy seed regression (cron reconciliation, Studio seed race, Telegram GitOps)
+        run: |
+          python3 -B deployment/fewg/tests/test_cron_id.py
+          bash deployment/fewg/tests/seed-race.sh
 
       - name: Check no secrets are committed
         run: |

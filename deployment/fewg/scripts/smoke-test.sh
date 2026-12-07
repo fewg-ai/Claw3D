@@ -347,10 +347,40 @@ else
 fi
 
 # 18. Telegram channel (when provisioned): the bot token secret file
-# on the VM is the operator opt-in marker; the gateway must report
-# the channel configured and connected. Channel config lives in the
-# openclaw volume and must survive seed merges.
+# on the VM is the operator opt-in marker (#33 item 9). The seeded
+# config must reference the managed token copy (never an inline
+# token), keep DMs and groups closed, carry any VM-seeded owner
+# allowlist, and the gateway must report the channel connected. The
+# probe prints only condition names, never config or token values.
 if [ -f "$DEPLOY_DIR/secrets/telegram-bot-token" ]; then
+  tg_seed="$("${COMPOSE[@]}" exec -T -e "FEWG_TELEGRAM_ALLOW_FROM=${FEWG_TELEGRAM_ALLOW_FROM:-}" fewg-openclaw node -e '
+const fs = require("fs");
+const file = "/home/node/.openclaw/fewg-secrets/telegram-bot-token";
+const t = (JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8")).channels || {}).telegram || {};
+const d = (t.accounts || {}).default || {};
+const scopes = [t, ...Object.values(t.accounts || {})].map((s) => s || {});
+let st = null;
+try { st = fs.lstatSync(file); } catch {}
+const allow = (t.allowFrom || []).map(String);
+const want = (process.env.FEWG_TELEGRAM_ALLOW_FROM || "").split(",").map((s) => s.trim()).filter(Boolean);
+const bad = Object.entries({
+  enabled: t.enabled === true,
+  tokenFile: t.tokenFile === file,
+  noInlineToken: !("botToken" in t) && !("botToken" in d) && !("tokenFile" in d),
+  dmPolicy: ["pairing", "allowlist", "disabled"].includes(t.dmPolicy) &&
+    scopes.every((s) => s.dmPolicy === undefined || ["pairing", "allowlist", "disabled"].includes(s.dmPolicy)),
+  groupPolicy: scopes.every((s) => s.groupPolicy !== "open"),
+  noWildcard: scopes.every((s) => ![...(s.allowFrom || []), ...(s.groupAllowFrom || [])].some((e) => String(e).trim() === "*")),
+  tokenFileShape: !!st && st.isFile() && (st.mode & 0o777) === 0o600 && st.uid === 1000,
+  allowFrom: want.every((w) => allow.includes(w)),
+}).filter(([, ok]) => !ok).map(([name]) => name);
+console.log(bad.length ? "drift: " + bad.join(",") : "seeded");
+' 2>/dev/null || true)"
+  if [ "$tg_seed" = "seeded" ]; then
+    pass "Telegram channel seeded from GitOps (managed tokenFile, closed DM/group policy)"
+  else
+    fail "Telegram channel seed drift (${tg_seed:-probe failed})"
+  fi
   tg_status="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs channels status 2>/dev/null || true)"
   if contains "$tg_status" "Telegram default: enabled, configured, running, connected"; then
     pass "Telegram channel configured and connected"
@@ -359,6 +389,20 @@ if [ -f "$DEPLOY_DIR/secrets/telegram-bot-token" ]; then
   fi
 else
   pass "Telegram channel not provisioned (skipped)"
+fi
+
+# 19. Backtest enrollment (#33 item 2): while the Backtest gateway
+# runs, Studio must stay attached to fewg-backtest-control at its
+# pinned address; deploy.sh refuses a default deploy in that state.
+if [ "$(docker inspect -f '{{.State.Running}}' fewg-openclaw-backtest 2>/dev/null || true)" = "true" ]; then
+  studio_control_ip="$(docker inspect -f '{{with index .NetworkSettings.Networks "fewg-backtest-control"}}{{.IPAddress}}{{end}}' fewg-claw3d 2>/dev/null || true)"
+  if [ "$studio_control_ip" = "172.30.254.2" ]; then
+    pass "Studio attached to fewg-backtest-control at 172.30.254.2 (Backtest gateway running)"
+  else
+    fail "Backtest gateway is running but Studio is not on fewg-backtest-control at 172.30.254.2 (got '${studio_control_ip:-none}')"
+  fi
+else
+  pass "Backtest gateway not running; Studio control-network attachment not required (skipped)"
 fi
 
 if [ "$FAILURES" -gt 0 ]; then
