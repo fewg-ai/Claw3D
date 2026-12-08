@@ -5,7 +5,8 @@
 # the gateway cron store (tests/fake_compose.py). Asserts that both
 # floors survive, that the second deploy changes no seeded byte, that
 # exactly one chant and one disk cron exist, and that the GitOps
-# Telegram seed is valid, closed and secret-free. A mutation check then
+# Telegram seed is valid, closed and secret-free, and that only the
+# Picker may spawn, and only the Technical Evaluator. A mutation check then
 # seeds Studio before stopping it and requires the race to be detected,
 # so this test cannot pass vacuously. No network, .env or operator data.
 set -euo pipefail
@@ -122,16 +123,30 @@ const st = fs.lstatSync(file);
 assert.ok(st.isFile() && (st.mode & 0o777) === 0o600 && st.uid === 1000, "token file shape");
 assert.equal((fs.statSync("/home/node/.openclaw/fewg-secrets").mode & 0o777), 0o700);
 assert.equal(fs.readFileSync(file, "utf8").trim(), process.env.MANAGED);
+const entries = JSON.parse(raw).agents.entries;
+assert.deepEqual(entries["strike-picker"].subagents,
+  { allowAgents: ["technical-evaluator"], requireAgentId: true });
+assert.equal(JSON.parse(raw).agents.defaults.subagents.maxSpawnDepth, 1, "spawned children must be leaves");
+assert.deepEqual(entries["strike-picker"].tools.alsoAllow,
+  ["exec", "process", "session_status", "sessions_spawn", "sessions_yield"]);
+for (const id of ["strike-checker", "strike-improver", "technical-evaluator"]) {
+  assert.equal(entries[id].subagents, undefined, id + " may spawn");
+  assert.deepEqual(entries[id].tools.alsoAllow, ["exec", "process", "session_status"], id + " tools");
+}
+assert.deepEqual(entries["technical-evaluator"].skills, ["technical-evaluate"]);
 console.log("seeded state OK");'
-  # Schema-check the seeded channel section with the pinned gateway. The
-  # whole file is not validated: a fresh volume also lacks
-  # agents.ownership, which predates this test and is out of its scope.
+  # Schema-check the seeded channel and agent sections with the pinned
+  # gateway (agents covers the Picker's subagents spawn grant).
   as_node --entrypoint sh "$image" -c 'node -e "
 const fs = require(\"fs\");
 const c = JSON.parse(fs.readFileSync(\"/home/node/.openclaw/openclaw.json\", \"utf8\"));
-fs.writeFileSync(\"/tmp/channels.json\", JSON.stringify({ channels: c.channels }));" &&
-    OPENCLAW_CONFIG_PATH=/tmp/channels.json node openclaw.mjs config validate' >/dev/null ||
-    check "seeded Telegram channel config rejected by the pinned gateway schema"
+fs.writeFileSync(\"/tmp/channels.json\", JSON.stringify({ channels: c.channels }));
+fs.writeFileSync(\"/tmp/agents.json\", JSON.stringify({ agents: c.agents }));" &&
+    OPENCLAW_CONFIG_PATH=/tmp/channels.json node openclaw.mjs config validate >/dev/null ||
+    { echo "seeded Telegram channel config rejected by the pinned gateway schema" >&2; exit 1; }
+    OPENCLAW_CONFIG_PATH=/tmp/agents.json node openclaw.mjs config validate >/dev/null ||
+    { echo "seeded agents config rejected by the pinned gateway schema" >&2; exit 1; }' ||
+    check "seeded config rejected by the pinned gateway schema"
   python3 - "$FAKE_STATE/cron.json" <<'PY'
 import json, sys
 jobs = json.load(open(sys.argv[1]))
@@ -198,4 +213,4 @@ process.exit(s.officeFloors?.production ? 0 : 1);'; then
 fi
 log "mutant lost the production floor as expected"
 
-log "PASS: seed race, idempotent redeploy, single crons, Telegram GitOps seed"
+log "PASS: seed race, idempotent redeploy, single crons, Telegram GitOps seed, evaluator spawn grant"

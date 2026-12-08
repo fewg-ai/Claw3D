@@ -130,16 +130,17 @@ fi
 
 # 9. Default company identity: Fewg is the seeded company and
 # pop-amma is recorded as its housekeeping employee agent.
-if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
+if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Technical Evaluator","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","technical-evaluator","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
    "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "Employee agent of Fewg" /home/node/.openclaw/workspace-pop-amma/IDENTITY.md'; then
   pass "default company is Fewg with pop-amma and Strike department roles; Production floor bound, retired floors absent"
 else
   fail "Fewg company identity, roles, Production floor binding, or priest avatar is missing"
 fi
 
-# 10. Strike agent registration in gateway config: exactly the three
+# 10. Strike agent registration in gateway config: the four Strike
 # agents, explicit one-key skills allowlists, Luna utility model,
-# exec-only tool grant. The single-quoted node script uses JS
+# exec-only tool grant. Only the Picker may spawn, only the Technical
+# Evaluator, and spawned children are leaves. The single-quoted node script uses JS
 # template literals; shell expansion must NOT happen (SC2016).
 # shellcheck disable=SC2016
 if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
@@ -149,20 +150,30 @@ const expect = {
   "strike-picker": "strike-pick",
   "strike-checker": "strike-check",
   "strike-improver": "strike-improve",
+  "technical-evaluator": "technical-evaluate",
 };
+const tools = ["exec", "process", "session_status"];
 for (const [id, skill] of Object.entries(expect)) {
   const e = c.agents?.entries?.[id];
   if (!e) process.exit(1);
   if (e.workspace !== `/home/node/.openclaw/workspace-${id}`) process.exit(1);
   if (e.agentDir !== `/home/node/.openclaw/agents/${id}/agent`) process.exit(1);
   if (e.model?.primary !== "openai/gpt-6-luna") process.exit(1);
-  if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "process", "session_status"])) process.exit(1);
+  const picker = id === "strike-picker";
+  const allowed = picker ? [...tools, "sessions_spawn", "sessions_yield"] : tools;
+  if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(allowed)) process.exit(1);
+  const sa = e.subagents;
+  if (picker) {
+    if (JSON.stringify(Object.keys(sa || {}).sort()) !== JSON.stringify(["allowAgents", "requireAgentId"])) process.exit(1);
+    if (JSON.stringify(sa.allowAgents) !== JSON.stringify(["technical-evaluator"]) || sa.requireAgentId !== true) process.exit(1);
+  } else if (sa !== undefined) process.exit(1);
   const ex = e.tools?.exec;
   if (ex?.mode !== "full" || ex?.host !== "gateway") process.exit(1);
   if (JSON.stringify(e.skills) !== JSON.stringify([skill])) process.exit(1);
 }
+if (c.agents?.defaults?.subagents?.maxSpawnDepth !== 1) process.exit(1);
 '; then
-  pass "Strike agents registered with one-key skills allowlists and exec-only grants"
+  pass "Strike agents registered with one-key skills, exec-only grants, Picker->Evaluator spawn only"
 else
   fail "Strike agent registration in gateway config is incomplete or widened"
 fi
@@ -173,9 +184,10 @@ agents_json="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs agents li
 if contains "$agents_json" '"strike-picker"' &&
    contains "$agents_json" '"strike-checker"' &&
    contains "$agents_json" '"strike-improver"' &&
+   contains "$agents_json" '"technical-evaluator"' &&
    contains "$agents_json" '"pooja-priest"' &&
    contains "$agents_json" '"pop-amma"'; then
-  pass "gateway agents list includes strike-picker, strike-checker, strike-improver, pooja-priest"
+  pass "gateway agents list includes the four Strike agents and pooja-priest"
 else
   fail "gateway agents list does not include all Strike agents and pooja-priest"
 fi
@@ -184,7 +196,7 @@ fi
 # single-quoted script expands in the container shell, not here.
 # shellcheck disable=SC2016
 if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
-for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-improver strike-improve"; do
+for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-improver strike-improve" "technical-evaluator technical-evaluate"; do
   agent="${pair%% *}"
   skill="${pair##* }"
   ws="/home/node/.openclaw/workspace-$agent"
@@ -195,7 +207,9 @@ for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-im
 done
 test -f /home/node/.openclaw/workspace-strike-picker/skills/strike-pick/examples/good.json &&
 test -f /home/node/.openclaw/workspace-strike-checker/skills/strike-check/examples/unresolved-health.json &&
-test -f /home/node/.openclaw/workspace-strike-improver/skills/strike-improve/examples/replay.json
+test -f /home/node/.openclaw/workspace-strike-improver/skills/strike-improve/examples/replay.json &&
+test -f /home/node/.openclaw/workspace-technical-evaluator/skills/technical-evaluate/examples/synthetic-evaluated.json &&
+grep -q "sessions_spawn" /home/node/.openclaw/workspace-strike-picker/AGENTS.md
 '; then
   pass "Strike workspaces seeded with identity, skill, script, and fixtures"
 else
@@ -204,7 +218,7 @@ fi
 
 # 13. Skills eligibility: only the intended key per Strike agent.
 skills_ok=1
-for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-improver strike-improve"; do
+for pair in "strike-picker strike-pick" "strike-checker strike-check" "strike-improver strike-improve" "technical-evaluator technical-evaluate"; do
   agent="${pair%% *}"
   skill="${pair##* }"
   skills_json="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs skills check --agent "$agent" --json 2>/dev/null || true)"
@@ -233,6 +247,10 @@ const expect = {
   ],
   "strike-checker": ["python3 skills/strike-check/scripts/run.py *"],
   "strike-improver": ["python3 skills/strike-improve/scripts/run.py *"],
+  "technical-evaluator": [
+    "python3 skills/technical-evaluate/scripts/run.py --snapshot-id *",
+    "python3 skills/technical-evaluate/scripts/run.py --latest",
+  ],
 };
 for (const [id, patterns] of Object.entries(expect)) {
   const e = a.agents?.[id];
@@ -241,7 +259,7 @@ for (const [id, patterns] of Object.entries(expect)) {
   if (JSON.stringify(actual) !== JSON.stringify(patterns)) process.exit(1);
 }
 '; then
-  pass "Strike Picker has exact --now and bounded REPLAY approvals"
+  pass "Strike Picker has exact --now and bounded REPLAY approvals; Evaluator takes only a snapshot id"
 else
   fail "Strike exec approvals are missing or widened"
 fi
@@ -298,6 +316,21 @@ picker_out="$(invoke_agent strike-picker strike-pick '--input skills/strike-pick
 checker_out="$(invoke_agent strike-checker strike-check '--input skills/strike-check/examples/good.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
 unknown_out="$(invoke_agent strike-checker strike-check '--input skills/strike-check/examples/unresolved-health.json --mode REPLAY --decision-time 2026-12-05T10:00:01+05:30' || true)"
 improver_out="$(invoke_agent strike-improver strike-improve '--input skills/strike-improve/examples/replay.json' || true)"
+# An all-zero snapshot id never names a real pick, so this refuses before
+# any Dhan read: 403 outside dhan_readonly, otherwise no such pick (or
+# market closed). --latest is not used because a user's recent pick
+# would trigger a live bar read.
+zero_id="0000000000000000000000000000000000000000000000000000000000000000"
+evaluator_out="$(invoke_agent technical-evaluator technical-evaluate "--snapshot-id $zero_id" || true)"
+case "$evaluator_out" in
+  *'"live_lookup_not_enabled"'*|*'"pick_not_found_or_expired"'*|*'"market_status": "CLOSED"'*)
+    if contains "$evaluator_out" '"stop_loss"' || ! contains "$evaluator_out" '"publishable": false'; then
+      fail "Technical Evaluator returned levels or a publishable result without a pick"
+    else
+      pass "Technical Evaluator fails closed without a recent checked pick"
+    fi ;;
+  *) fail "Technical Evaluator returned an unexpected result without a pick: $evaluator_out" ;;
+esac
 if contains "$picker_out" '"CANDIDATES_READY"' &&
    contains "$picker_out" '"publishable": false' &&
    contains "$checker_out" '"PASS"' &&

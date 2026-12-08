@@ -49,3 +49,19 @@ fewg-ai/development Dhan-readonly feature and deployment changes are
 merged and the VM is explicitly switched to the `dhan_readonly` profile.
 The default deployment remains replay-only. This platform change does not
 provide Dhan credentials or start the host-side recorder bridge.
+
+`agents/technical-evaluator` (skill `technical-evaluate`) grades a
+Checker-PASS live paper pick from the same engine. After a `--now` pick
+the Picker hands over once with `sessions_spawn` (agentId
+`technical-evaluator`, task `Evaluate pick <snapshot_id>`) and relays the
+reply. The engine reads Dhan 1-minute bars for that pick's own contracts
+and returns, per leg, a verdict, an uncalibrated confidence grade
+(HIGH/MEDIUM/LOW/UNKNOWN, not a probability), entry cap, stop-loss,
+target, time stop and a factor-by-factor justification. The evaluator
+accepts only a snapshot id (or `--latest`), never strikes or prices; it
+works only in `dhan_readonly` (403 `live_lookup_not_enabled` otherwise)
+and output stays `publishable:false`, WITHHELD, with no orders. Only the
+Picker may spawn, only this agent, and
+`agents.defaults.subagents.maxSpawnDepth: 1` keeps spawned children
+leaves. Rules and fail-closed codes: the department's
+`docs/strike-pickers/DEPLOYMENT_GUIDE.md`.

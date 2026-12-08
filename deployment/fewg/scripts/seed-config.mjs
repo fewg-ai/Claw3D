@@ -199,6 +199,15 @@ if (mode === "openclaw") {
       // heartbeat monitor (periodic work is ordinary cron jobs), so
       // simply writing no heartbeat key keeps agents idle. The key
       // must also be deleted if a previous seed wrote it.
+      // Spawned children are leaves: below maxSpawnDepth a child is an
+      // orchestrator that gets sessions_spawn regardless of its own
+      // tool grant, so the default depth 5 would let the Technical
+      // Evaluator spawn further evaluators. maxSpawnDepth is valid
+      // only here in 2026.12.2 (the per-agent schema rejects it).
+      subagents: {
+        ...(((config.agents || {}).defaults || {}).subagents || {}),
+        maxSpawnDepth: 1,
+      },
     },
   };
   delete config.agents.defaults.heartbeat;
@@ -296,10 +305,20 @@ if (mode === "openclaw") {
         ["strike-picker", "Fewg Strike Picker", "strike-pick"],
         ["strike-checker", "Fewg Strike Checker", "strike-check"],
         ["strike-improver", "Fewg Strike Improver", "strike-improve"],
+        ["technical-evaluator", "Fewg Technical Evaluator", "technical-evaluate"],
       ].map(([id, theme, skillKey]) => [
         id,
         {
           ...((config.agents.entries || {})[id] || {}),
+          // The Picker hands a checked live pick to the Technical
+          // Evaluator by snapshot_id via sessions_spawn. It may target
+          // only that agent (requireAgentId blocks self-helpers); the
+          // child is a leaf via agents.defaults.subagents.maxSpawnDepth.
+          // Other strike agents get no spawn tools; a stale grant is
+          // dropped on reseed.
+          subagents: id === "strike-picker"
+            ? { allowAgents: ["technical-evaluator"], requireAgentId: true }
+            : undefined,
           name: id,
           workspace: `/home/node/.openclaw/workspace-${id}`,
           agentDir: `/home/node/.openclaw/agents/${id}/agent`,
@@ -309,7 +328,9 @@ if (mode === "openclaw") {
             fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
           },
           tools: {
-            alsoAllow: ["exec", "process", "session_status"],
+            alsoAllow: id === "strike-picker"
+              ? ["exec", "process", "session_status", "sessions_spawn", "sessions_yield"]
+              : ["exec", "process", "session_status"],
             // mode full: the Codex app-server refuses local
             // execution under allowlist/deny modes, and guardian
             // (auto) review denied/timed out the allowlisted
@@ -369,6 +390,7 @@ if (mode === "openclaw") {
         ["strike-picker", "strike-pick"],
         ["strike-checker", "strike-check"],
         ["strike-improver", "strike-improve"],
+        ["technical-evaluator", "technical-evaluate"],
       ].map(([id, skillKey]) => [
         id,
         {
@@ -385,7 +407,12 @@ if (mode === "openclaw") {
                 { pattern: `python3 skills/${skillKey}/scripts/run.py --input * --mode REPLAY --decision-time *` },
                 { pattern: `python3 skills/${skillKey}/scripts/run.py --input * --mode REPLAY --decision-time * --output *` },
               ]
-            : [{ pattern: `python3 skills/${skillKey}/scripts/run.py *` }],
+            : id === "technical-evaluator"
+              ? [
+                  { pattern: `python3 skills/${skillKey}/scripts/run.py --snapshot-id *` },
+                  { pattern: `python3 skills/${skillKey}/scripts/run.py --latest` },
+                ]
+              : [{ pattern: `python3 skills/${skillKey}/scripts/run.py *` }],
         },
       ]),
     ),
@@ -413,6 +440,7 @@ if (mode === "openclaw") {
     ["strike-picker", "/home/node/.openclaw/workspace-strike-picker"],
     ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
     ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
+    ["technical-evaluator", "/home/node/.openclaw/workspace-technical-evaluator"],
     ["pooja-priest", "/home/node/.openclaw/workspace-pooja-priest"],
   ]) {
     const agentSrc = `/fewg-agents/${agentId}`;
@@ -521,7 +549,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; all output is diagnostic and non-publishable. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver, technical-evaluator) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; the technical-evaluator grades a checked live pick with rule-based entry cap, stop-loss, target and justification. All output is diagnostic and non-publishable. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -564,9 +592,10 @@ if (mode === "openclaw") {
           "Use the strike-pick skill's approved --now command for current data, or REPLAY for a labelled local snapshot",
           "Report each verified side; if the other has no candidate, give its filter reason instead of a strike",
           "Keep every output non-publishable; never place or imply an order",
+          "Hand a checked live pick to the technical-evaluator by snapshot_id only",
         ],
-        collaborators: ["strike-checker", "Fewg team"],
-        tools: ["python3 skills/strike-pick/scripts/run.py"],
+        collaborators: ["strike-checker", "technical-evaluator", "Fewg team"],
+        tools: ["python3 skills/strike-pick/scripts/run.py", "sessions_spawn technical-evaluator"],
         heartbeat: [],
         emoji: "🎯",
         creature: "strike picker",
@@ -618,6 +647,27 @@ if (mode === "openclaw") {
         commandMode: "ask",
       },
       {
+        id: "technical-evaluator",
+        title: "Technical Evaluator",
+        purpose:
+          "Grade a checked live NIFTY paper pick with fixed chart rules: verdict, uncalibrated confidence grade, entry cap, stop-loss, target and a per-factor justification.",
+        soul: "Rule-bound and candid. States what the bars show, says UNKNOWN when evidence is missing, and never calls a grade a probability or a pick a trade.",
+        responsibilities: [
+          "Run the technical-evaluate skill for a snapshot_id handed over by the strike-picker, or --latest when asked directly",
+          "Report verdict, grade, levels and justification per side; no levels means no stop-loss or target",
+          "Keep every output non-publishable; never place or imply an order",
+        ],
+        collaborators: ["strike-picker", "Fewg team"],
+        tools: ["python3 skills/technical-evaluate/scripts/run.py"],
+        heartbeat: [],
+        emoji: "📐",
+        creature: "technical evaluator",
+        vibe: "rule-bound, candid",
+        userContext:
+          "technical-evaluator is an employee agent of Fewg in the Strike Pickers department, working on the Production floor.",
+        commandMode: "ask",
+      },
+      {
         id: "pooja-priest",
         title: "Pooja Priest",
         purpose:
@@ -653,7 +703,7 @@ if (mode === "openclaw") {
       title: "Fewg Headquarters",
       companyName: "Fewg",
       companyPrompt:
-        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, and strike-improver of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup).",
+        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup).",
       companyImprovedBrief:
         "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable.",
       companySummary: fewgCompanyPlan.summary,
@@ -663,6 +713,7 @@ if (mode === "openclaw") {
         "Strike Picker",
         "Strike Checker",
         "Strike Improver",
+        "Technical Evaluator",
         "Pooja Priest",
       ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),
