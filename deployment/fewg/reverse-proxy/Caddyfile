@@ -46,6 +46,13 @@ fewg.publicvm.com {
 		}
 
 		reverse_proxy fewg-openclaw:18789 {
+			# Set the trusted-proxy identity from the auth response
+			# explicitly: forward_auth copy_headers lands in a headers
+			# handler that the request_header deletions above can run
+			# after, stripping the identity before the gateway sees it
+			# (observed 2026-12-08: trusted_proxy_user_missing).
+			header_up X-Auth-Request-Email {http.reverse_proxy.header.X-Auth-Request-Email}
+			header_up X-Auth-Request-User {http.reverse_proxy.header.X-Auth-Request-User}
 			flush_interval -1
 			transport http {
 				dial_timeout 10s
