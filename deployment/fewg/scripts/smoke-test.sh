@@ -84,6 +84,15 @@ esac
 code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/api/gateway/ws" || echo 000)"
 if [ "$code" != "101" ]; then pass "unauthenticated WebSocket upgrade is blocked ($code)"; else fail "unauthenticated WebSocket upgrade succeeded (101)"; fi
 # OpenClaw Control UI sits behind the same Google gate.
+# The unauthenticated redirect below also fires via the Studio
+# catch-all, so it cannot prove the /openclaw route exists. Assert
+# the running proxy mounted the deployed Caddyfile (stale single-file
+# bind mounts served a pre-route config on 2026-12-08).
+if docker exec fewg-reverse-proxy grep -q '@openclaw' /etc/caddy/Caddyfile 2>/dev/null; then
+  pass "reverse-proxy serves the deployed Caddyfile (@openclaw route present)"
+else
+  fail "reverse-proxy Caddyfile is stale (@openclaw route missing)"
+fi
 code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$BASE/openclaw/" || echo 000)"
 case "$code" in
   302|303|401) pass "unauthenticated /openclaw/ is blocked ($code)" ;;

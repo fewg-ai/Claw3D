@@ -239,6 +239,16 @@ for face_file in "$DEPLOY_DIR"/secrets/*-face.jpg; do
 done
 
 "${COMPOSE[@]}" up -d --remove-orphans
+# The Caddyfile is a single-file bind mount: rsync replaces the host
+# file's inode, so a running reverse-proxy keeps serving the old
+# config (observed 2026-12-08: /openclaw fell through to Studio for
+# two days while every unauthenticated smoke still passed). Recreate
+# the proxy so it mounts the current file, and fail closed if the
+# mounted config is not the deployed one.
+"${COMPOSE[@]}" up -d --force-recreate fewg-reverse-proxy
+if ! docker exec fewg-reverse-proxy grep -q '@openclaw' /etc/caddy/Caddyfile; then
+  fail "reverse-proxy is not serving the deployed Caddyfile (@openclaw route missing)"
+fi
 log "containers started"
 
 # --- 5. Wait for health -----------------------------------------------------
