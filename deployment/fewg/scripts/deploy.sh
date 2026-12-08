@@ -208,7 +208,7 @@ else
   docker network create --internal --subnet "$STRIKE_SUBNET" "$STRIKE_NETWORK" >/dev/null
   log "department network $STRIKE_NETWORK created (internal, $STRIKE_SUBNET)"
 fi
-prep_volume fewg-claw3d-openclaw-config 1000:1000 700 "/mnt/workspace /mnt/workspace-pop-amma /mnt/workspace-strike-picker /mnt/workspace-strike-checker /mnt/workspace-strike-improver /mnt/workspace-pooja-priest /mnt/cron /mnt/scripts /mnt/agents/pop-amma/agent /mnt/agents/strike-picker/agent /mnt/agents/strike-checker/agent /mnt/agents/strike-improver/agent /mnt/agents/pooja-priest/agent"
+prep_volume fewg-claw3d-openclaw-config 1000:1000 700 "/mnt/workspace /mnt/workspace-pop-amma /mnt/workspace-strike-picker /mnt/workspace-strike-checker /mnt/workspace-strike-improver /mnt/workspace-technical-evaluator /mnt/workspace-pooja-priest /mnt/cron /mnt/scripts /mnt/agents/pop-amma/agent /mnt/agents/strike-picker/agent /mnt/agents/strike-checker/agent /mnt/agents/strike-improver/agent /mnt/agents/technical-evaluator/agent /mnt/agents/pooja-priest/agent"
 prep_volume fewg-claw3d-openclaw-workspace 1000:1000 700 "/mnt"
 prep_volume fewg-claw3d-claw3d-data 1000:1000 755 "/mnt/openclaw"
 prep_volume fewg-claw3d-caddy-data 0:0 755 "/mnt"

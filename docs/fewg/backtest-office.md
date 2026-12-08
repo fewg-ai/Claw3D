@@ -120,6 +120,13 @@ again and POST only `{skill, mode:"REPLAY", session_id, decision_time}` to
 No `--now`, path, URL, environment override, arbitrary evidence or fallback.
 PASS does not authorize publication; an UNKNOWN result is not a candidate.
 
+**No technical evaluation.** The HQ Technical Evaluator needs live Dhan
+intraday bars, which a sealed recording does not hold. Backtest has no
+evaluator agent; each recorded Picker leg instead carries
+`technical_evaluation: {"verdict": "UNKNOWN", "confidence": "UNKNOWN",
+"reason": "bars_unavailable"}`, so a missing target or stop-loss is
+explicit rather than silent.
+
 **Market closed.** A decision time outside 09:00–16:00 IST on an NSE
 trading day is refused by the engine's trading calendar with
 `market_status: "CLOSED"` and a plain `message`, for example *"Market

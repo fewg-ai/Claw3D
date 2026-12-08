@@ -1,0 +1,266 @@
+{
+  "example": "SYNTHETIC output from the test fixtures (generated bars, fake contracts 107/108). Not market data, not a pick, not advice.",
+  "response": {
+    "status": "EVALUATED",
+    "mode": "LIVE_PAPER",
+    "deployment_scope": "dhan_readonly",
+    "snapshot_id": "1311f6a9335677164354f7cf0fb91ca6db298f96099f5862a8d9f4a1844a644c",
+    "pick_as_of": "2026-12-07T10:00:05+05:30",
+    "bars_received_at": "2026-12-07T10:00:11+05:30",
+    "evaluated_at": "2026-12-07T10:00:11+05:30",
+    "method": {
+      "name": "fewg-technical-evaluator",
+      "version": "v0",
+      "spot_bars": "NIFTY 50 index, 5-minute, today plus complete prior sessions",
+      "option_bars": "picked contract, 1-minute, today",
+      "direction": "B0 (ID30-B0) replay plus families T=F01+F12, R=F02, M=F04+F05, S=F06/K06, P=F14",
+      "levels": "B0 premium structure (F42): entry cap, stop, +5% target, projected resistance",
+      "tick_paise": 5,
+      "tick_basis": "NSE index option tick 0.05 assumed as of 2026-12",
+      "adx_threshold": 20,
+      "adx_threshold_basis": "unvalidated v0 choice",
+      "volume_units": "unverified; liquidity check is diagnostic only",
+      "confidence_basis": "uncalibrated grade, not a probability; B0 (ID30-B0) is an unvalidated research hypothesis"
+    },
+    "spot": {
+      "status": "OK",
+      "decision_bar_end": "10:00",
+      "close": 24005.0,
+      "prior_sessions": [
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-04"
+      ],
+      "factors": [
+        {
+          "family": "T",
+          "factors": [
+            "F01",
+            "F12"
+          ],
+          "vote": "bull",
+          "values": {
+            "ema20": 23939.76,
+            "ema20_rising": true,
+            "f01": "bull",
+            "supertrend": "bull",
+            "supertrend_band": 23942.82
+          }
+        },
+        {
+          "family": "R",
+          "factors": [
+            "F02"
+          ],
+          "vote": "bull",
+          "values": {
+            "opening_high": 23912.0,
+            "opening_low": 23898.0
+          }
+        },
+        {
+          "family": "M",
+          "factors": [
+            "F04",
+            "F05"
+          ],
+          "vote": "bull",
+          "values": {
+            "rsi14": 73.93,
+            "macd_hist": 9.55
+          }
+        },
+        {
+          "family": "S",
+          "factors": [
+            "F06"
+          ],
+          "confluence": "K06",
+          "vote": "neutral",
+          "values": {
+            "adx14": 16.19,
+            "di_plus": 44.71,
+            "di_minus": 14.7
+          }
+        },
+        {
+          "family": "P",
+          "factors": [
+            "F14"
+          ],
+          "vote": "bull",
+          "values": {
+            "prior_session": "2026-12-04",
+            "prior_high": 23938.0,
+            "prior_low": 23884.0
+          }
+        }
+      ],
+      "context": {
+        "atr14_points": 18.43,
+        "factor": "F08"
+      },
+      "b0_events": [
+        {
+          "minute": 20,
+          "side": "up",
+          "reason": "confirmed",
+          "at": "09:35"
+        }
+      ]
+    },
+    "spot_issue": null,
+    "legs": {
+      "CE": {
+        "side": "CE",
+        "security_id": "107",
+        "strike": "45500.0",
+        "expiry": "2026-12-08",
+        "verdict": "FAVOURABLE",
+        "confidence": {
+          "agree": 4,
+          "oppose": 0,
+          "unknown": 0,
+          "grade": "HIGH",
+          "basis": "uncalibrated grade, not a probability; B0 (ID30-B0) is an unvalidated research hypothesis"
+        },
+        "levels": {
+          "last_close": "125.00",
+          "high10": "126.00",
+          "low10": "118.00",
+          "entry_cap": "125.35",
+          "stop_loss": "117.95",
+          "target": "131.65",
+          "target_3pct": "129.15",
+          "structural_target": "134.00",
+          "projected_resistance": "134.00",
+          "paise": {
+            "last_close": 12500,
+            "high10": 12600,
+            "low10": 11800,
+            "entry_cap": 12535,
+            "stop_loss": 11795,
+            "target": 13165,
+            "target_3pct": 12915,
+            "structural_target": 13400,
+            "projected_resistance": 13400
+          },
+          "window": "09:50-10:00",
+          "risk_per_unit": "7.40",
+          "reward_per_unit": "6.30",
+          "reward_to_risk": "0.85",
+          "time_stop": "2026-12-07T11:00:05+05:30"
+        },
+        "levels_rejection": null,
+        "liquidity": {
+          "previous_five_units": [
+            1500,
+            1500,
+            1500,
+            1500,
+            1500
+          ],
+          "required_units": 6500,
+          "ok": false,
+          "basis": "diagnostic only; volume units unverified"
+        },
+        "b0": {
+          "side": "up",
+          "reason": "confirmed",
+          "at": "09:35",
+          "fresh": false
+        },
+        "reason_codes": [],
+        "justification": [
+          "Trend (F01+F12): close 24005.0 vs EMA20 23939.76 (rising), Supertrend(10,3) bull band 23942.82 -> bull.",
+          "Opening range (F02): close 24005.0 vs opening range 23898.0-23912.0 -> bull.",
+          "Momentum (F04+F05): RSI14 73.93 vs 50, MACD histogram 9.55 -> bull.",
+          "Trend strength (F06/K06): ADX14 16.19 (threshold 20, unvalidated), +DI 44.71 vs -DI 14.7 -> neutral.",
+          "Prior session (F14): close 24005.0 vs 2026-12-04 range 23884.0-23938.0 -> bull.",
+          "B0 (ID30-B0, F01+F02): latest up-cross at 09:35 was confirmed.",
+          "Entry cap 125.35: last 1-minute close 125.00 +0.25%, rounded up to tick; do not chase above it.",
+          "SL 117.95: one tick below the 09:50-10:00 premium low 118.00 (F42 premium support).",
+          "Target 131.65: entry cap +5%, within projected resistance 134.00 = 2 x high 126.00 - low 118.00 (F42); reward:risk 0.85.",
+          "Time stop 11:00 IST: 60 minutes after the pick, never after 15:20.",
+          "CE: 4 of 5 families agree, 0 oppose, 0 unknown -> FAVOURABLE."
+        ]
+      },
+      "PE": {
+        "side": "PE",
+        "security_id": "108",
+        "strike": "45500.0",
+        "expiry": "2026-12-08",
+        "verdict": "UNFAVOURABLE",
+        "confidence": {
+          "agree": 0,
+          "oppose": 4,
+          "unknown": 0,
+          "grade": "LOW",
+          "basis": "uncalibrated grade, not a probability; B0 (ID30-B0) is an unvalidated research hypothesis"
+        },
+        "levels": {
+          "last_close": "125.00",
+          "high10": "126.00",
+          "low10": "118.00",
+          "entry_cap": "125.35",
+          "stop_loss": "117.95",
+          "target": "131.65",
+          "target_3pct": "129.15",
+          "structural_target": "134.00",
+          "projected_resistance": "134.00",
+          "paise": {
+            "last_close": 12500,
+            "high10": 12600,
+            "low10": 11800,
+            "entry_cap": 12535,
+            "stop_loss": 11795,
+            "target": 13165,
+            "target_3pct": 12915,
+            "structural_target": 13400,
+            "projected_resistance": 13400
+          },
+          "window": "09:50-10:00",
+          "risk_per_unit": "7.40",
+          "reward_per_unit": "6.30",
+          "reward_to_risk": "0.85",
+          "time_stop": "2026-12-07T11:00:05+05:30"
+        },
+        "levels_rejection": null,
+        "liquidity": {
+          "previous_five_units": [
+            1500,
+            1500,
+            1500,
+            1500,
+            1500
+          ],
+          "required_units": 6500,
+          "ok": false,
+          "basis": "diagnostic only; volume units unverified"
+        },
+        "b0": null,
+        "reason_codes": [],
+        "justification": [
+          "Trend (F01+F12): close 24005.0 vs EMA20 23939.76 (rising), Supertrend(10,3) bull band 23942.82 -> bull.",
+          "Opening range (F02): close 24005.0 vs opening range 23898.0-23912.0 -> bull.",
+          "Momentum (F04+F05): RSI14 73.93 vs 50, MACD histogram 9.55 -> bull.",
+          "Trend strength (F06/K06): ADX14 16.19 (threshold 20, unvalidated), +DI 44.71 vs -DI 14.7 -> neutral.",
+          "Prior session (F14): close 24005.0 vs 2026-12-04 range 23884.0-23938.0 -> bull.",
+          "B0 (ID30-B0): no down-cross of the opening range yet today.",
+          "Entry cap 125.35: last 1-minute close 125.00 +0.25%, rounded up to tick; do not chase above it.",
+          "SL 117.95: one tick below the 09:50-10:00 premium low 118.00 (F42 premium support).",
+          "Target 131.65: entry cap +5%, within projected resistance 134.00 = 2 x high 126.00 - low 118.00 (F42); reward:risk 0.85.",
+          "Time stop 11:00 IST: 60 minutes after the pick, never after 15:20.",
+          "PE: 0 of 5 families agree, 4 oppose, 0 unknown -> UNFAVOURABLE."
+        ]
+      }
+    },
+    "advice": "Paper evidence only. Not a trade instruction; no order was or will be placed.",
+    "publishable": false,
+    "publication_state": "WITHHELD",
+    "model_calls": 0,
+    "orders": false
+  }
+}

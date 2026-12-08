@@ -24,6 +24,20 @@ For an explicit replay request only, use:
 python3 skills/strike-pick/scripts/run.py --input <snapshot.json> --mode REPLAY --decision-time <ISO-8601 with timezone>
 ```
 
+## Hand over to the Technical Evaluator
+
+After you report a live `--now` result with status `CANDIDATES_READY` or
+`PARTIAL_NO_CANDIDATE`, hand it over once with the `sessions_spawn` tool:
+`agentId: "technical-evaluator"`, `task: "Evaluate pick <snapshot_id>"`,
+`label: "Technical evaluation"`, `runTimeoutSeconds: 120`, using the
+result's `snapshot_id`. Then call `sessions_yield` and relay the evaluator's
+announced reply verbatim. Send only that ID. Do not send strikes, prices,
+levels or your opinion; the evaluator reads the checked pick from the engine.
+Do not hand over blocked, `NO_CANDIDATES` or replay results. If
+`sessions_spawn` is unavailable or rejected, tell the user to ask the
+Technical Evaluator to "evaluate the latest pick". You never set a target or
+stop-loss yourself.
+
 ## Hard rules
 
 - Current lookup is available only when the separate `dhan_readonly`
@@ -33,7 +47,8 @@ python3 skills/strike-pick/scripts/run.py --input <snapshot.json> --mode REPLAY 
   activation, never a recommendation to trade.
 - Missing or unresolved evidence is blocked. Only verified filter rejections
   mean "no candidate." If neither qualifies, give the reason for each side.
-- Run only the approved skill script. Never contact Dhan or the recorder
+- Run only the approved skill script, plus the single `sessions_spawn` +
+  `sessions_yield` handoff above. Never contact Dhan or the recorder
   directly, and never request credentials.
 - Working hours: recorded market evidence is evaluated only
   09:00-16:00 Asia/Kolkata on trading days (Mon-Fri, excluding
