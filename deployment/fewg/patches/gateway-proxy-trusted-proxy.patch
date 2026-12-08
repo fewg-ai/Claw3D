@@ -1,3 +1,4 @@
+diff --git a/server/gateway-proxy.js b/server/gateway-proxy.js
 --- a/server/gateway-proxy.js
 +++ b/server/gateway-proxy.js
 @@ -184,7 +184,14 @@
@@ -92,15 +93,15 @@
 +              headers: {
 +                "x-auth-request-email": authEmail,
 +                // Gateway trusted-proxy attribution requires a
-+                // forwarded client address chain.
++                // forwarded client address chain: forward the full
++                // chain so the gateway can skip trusted hops and
++                // attribute the real client (taking only the last
++                // hop yields the trusted proxy itself -> 403).
 +                "x-forwarded-for": String(
 +                  (req && req.headers && req.headers["x-forwarded-for"]) ||
 +                    (req && req.socket && req.socket.remoteAddress) ||
 +                    ""
-+                )
-+                  .split(",")
-+                  .pop()
-+                  .trim(),
++                ).trim(),
 +                "x-forwarded-proto": "https",
 +                "x-forwarded-host": "fewg.publicvm.com",
 +              },

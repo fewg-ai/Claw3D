@@ -78,6 +78,11 @@ fewg.publicvm.com {
 		}
 
 		reverse_proxy fewg-claw3d:3000 {
+			# Same explicit identity pass-through as /openclaw: the
+			# Studio gateway proxy reads x-auth-request-email from the
+			# browser upgrade request to attribute gateway connects.
+			header_up X-Auth-Request-Email {http.reverse_proxy.header.X-Auth-Request-Email}
+			header_up X-Auth-Request-User {http.reverse_proxy.header.X-Auth-Request-User}
 			header_up Cookie "{http.request.header.Cookie}; studio_access={$STUDIO_ACCESS_TOKEN}"
 			flush_interval -1
 			transport http {
