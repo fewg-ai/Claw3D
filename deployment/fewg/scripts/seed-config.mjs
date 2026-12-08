@@ -188,6 +188,10 @@ if (mode === "openclaw") {
   };
   config.agents = {
     ...(config.agents || {}),
+    // Fresh volumes need explicit ownership or config validation
+    // fails on rebuild (backtest seed already sets this; the live
+    // HQ volume carries it from gateway migration).
+    ownership: "explicit",
     defaults: {
       ...((config.agents || {}).defaults || {}),
       workspace: "/home/node/.openclaw/workspace",
