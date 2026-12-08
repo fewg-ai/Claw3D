@@ -70,6 +70,25 @@ jobs:
             exit 1
           fi
 
+      - name: Publish switch stays off (audit 2026-12-08 H3)
+        run: |
+          # Publication is withheld server-side in the engine; this
+          # guard fails CI if any platform config tries to enable it.
+          if grep -rnE 'STRIKE_PICKER_PUBLISHABLE[=:]\s*"?true|publishable"?\s*[:=]\s*true' deployment/fewg/ 2>/dev/null; then
+            echo "publish switch must stay off" >&2; exit 1
+          fi
+          echo "publish switch off: OK"
+
+      - name: Secret scan (Trivy, audit 2026-12-08 M8)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: deployment/fewg
+          scanners: secret
+          format: table
+          exit-code: "1"
+          output: trivy-secret-report.txt
+
   test:
     name: Upstream tests
     runs-on: ubuntu-latest
