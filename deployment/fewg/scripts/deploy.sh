@@ -271,7 +271,18 @@ done
 # 2026-12-06: Strike agents had no allowlist in the store and chat
 # exec waited on approvals that never came). Push the seeded file
 # into the gateway store on every deploy.
-if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs approvals set --gateway --file /home/node/.openclaw/exec-approvals.json >/dev/null 2>&1; then
+# The gateway container reports healthy before its WS endpoint
+# accepts CLI connections; Deploy #61 (2026-12-08) failed here on
+# that race. Retry for up to 2 minutes before failing.
+approvals_applied=0
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs approvals set --gateway --file /home/node/.openclaw/exec-approvals.json >/dev/null 2>&1; then
+    approvals_applied=1
+    break
+  fi
+  sleep 10
+done
+if [ "$approvals_applied" = "1" ]; then
   log "exec approvals applied to gateway store"
 else
   fail "could not apply exec approvals to gateway store"
