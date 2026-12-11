@@ -262,14 +262,16 @@ if (mode === "openclaw") {
     "openai/gpt-6-astra": {},
     "openai/gpt-6-luna": {},
     "openai/gpt-5-mini": {},
-    // 915 Challenger model (Google provider default Pro-class id;
-    // confirm against `openclaw models list --provider google`
-    // once the API key is in place).
+    // 915 Challenger models (Google provider; ids confirmed
+    // against `openclaw models list --provider google` with the
+    // API key in place, 2026-12-11). Pro-preview is the primary;
+    // 3.5-flash is the Gemini-only fallback for Pro quota windows.
     "google/gemini-3.1-pro-preview": {},
+    "google/gemini-3.5-flash": {},
   };
   // Keep the model policy allowlist in step with the catalog above:
   // union of whatever a previous seed/migration wrote, the three
-  // OpenAI models, and the Challenger's Gemini model.
+  // OpenAI models, and the Challenger's two Gemini models.
   config.agents.defaults.modelPolicy = {
     ...(config.agents.defaults.modelPolicy || {}),
     allow: [
@@ -279,6 +281,7 @@ if (mode === "openclaw") {
         "openai/gpt-6-luna",
         "openai/gpt-5-mini",
         "google/gemini-3.1-pro-preview",
+        "google/gemini-3.5-flash",
       ]),
     ],
   };
@@ -353,10 +356,18 @@ if (mode === "openclaw") {
       workspace: "/home/node/.openclaw/workspace-915-challenger",
       agentDir: "/home/node/.openclaw/agents/915-challenger/agent",
       identity: { name: "915 Challenger", theme: "915-jackpot Strategy Challenger" },
-      // No OpenAI fallback: a silent model swap would change who
-      // the Challenger is. Without GEMINI_API_KEY the agent fails
-      // auth-shaped, which is the honest pending-key state.
-      model: { primary: "google/gemini-3.1-pro-preview" },
+      // Gemini-only fallback: Pro-preview stays primary, and
+      // 3.5-flash covers Pro quota windows (429 RESOURCE_EXHAUSTED
+      // observed 2026-12-11 on the owner temp key, retry
+      // 2026-12-12 13:29 IST; Flash verified serving on the same
+      // key). Never an OpenAI fallback: a silent swap to GPT
+      // would change who the Challenger is. Without GEMINI_API_KEY
+      // the agent fails auth-shaped, which is the honest
+      // pending-key state.
+      model: {
+        primary: "google/gemini-3.1-pro-preview",
+        fallbacks: ["google/gemini-3.5-flash"],
+      },
     },
     "jega-monitor": {
       ...((config.agents.entries || {})["jega-monitor"] || {}),

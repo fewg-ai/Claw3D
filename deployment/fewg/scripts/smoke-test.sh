@@ -505,12 +505,14 @@ fi
 
 # 21. 915-builder + 915-challenger (Strategy Research): both
 # registered text-only (no exec widening, no skills), Builder on
-# the flagship GPT model, Challenger on the Gemini model with no
-# OpenAI fallback (a silent swap would change who the Challenger
-# is), the Gemini model present in the defaults catalog and model
-# policy allowlist, and both workspaces seeded. The Challenger's
-# live turn is not smoked here: without GEMINI_API_KEY it fails
-# auth-shaped by design (pending owner key step).
+# the flagship GPT model with no fallback, Challenger on Gemini
+# Pro-preview primary with a Gemini-only Flash fallback (never
+# OpenAI: a silent swap to GPT would change who the Challenger
+# is), both Gemini models present in the defaults catalog and
+# model policy allowlist, and both workspaces seeded. The
+# Challenger's live turn is not smoked here: without
+# GEMINI_API_KEY it fails auth-shaped by design (pending owner
+# key step), and Pro quota windows are provider-side state.
 # shellcheck disable=SC2016
 if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
 const fs = require("fs");
@@ -521,10 +523,13 @@ if (!b || !h) process.exit(1);
 if (b.workspace !== "/home/node/.openclaw/workspace-915-builder") process.exit(1);
 if (b.agentDir !== "/home/node/.openclaw/agents/915-builder/agent") process.exit(1);
 if (b.model?.primary !== "openai/gpt-6-astra") process.exit(1);
+if ((b.model?.fallbacks || []).length !== 0) process.exit(1);
 if (h.workspace !== "/home/node/.openclaw/workspace-915-challenger") process.exit(1);
 if (h.agentDir !== "/home/node/.openclaw/agents/915-challenger/agent") process.exit(1);
 if (h.model?.primary !== "google/gemini-3.1-pro-preview") process.exit(1);
-if ((h.model?.fallbacks || []).length !== 0) process.exit(1);
+const hFb = h.model?.fallbacks || [];
+if (hFb.length !== 1 || hFb[0] !== "google/gemini-3.5-flash") process.exit(1);
+if (hFb.some((m) => !m.startsWith("google/"))) process.exit(1);
 for (const e of [b, h]) {
   const allow = e.tools?.alsoAllow || [];
   if (allow.includes("exec") || allow.includes("process")) process.exit(1);
@@ -532,8 +537,10 @@ for (const e of [b, h]) {
   if ((e.skills || []).length !== 0) process.exit(1);
 }
 if (!c.agents?.defaults?.models?.["google/gemini-3.1-pro-preview"]) process.exit(1);
+if (!c.agents?.defaults?.models?.["google/gemini-3.5-flash"]) process.exit(1);
 const pol = c.agents?.defaults?.modelPolicy?.allow || [];
 if (!pol.includes("google/gemini-3.1-pro-preview")) process.exit(1);
+if (!pol.includes("google/gemini-3.5-flash")) process.exit(1);
 if (!pol.includes("openai/gpt-6-astra")) process.exit(1);
 if (c.plugins?.entries?.google?.enabled !== true) process.exit(1);
 ' && "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
