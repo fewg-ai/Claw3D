@@ -93,7 +93,7 @@ reconcile_crons() {
   # `cron list` aborts the deploy under `set -e`. Inside `[ -n "$(…)" ]`
   # the substitution's exit status is ignored and a failed lookup reads
   # as "absent", which adds a duplicate job (issue #21).
-  local disk_id chant_id dream_id
+  local disk_id chant_id dream_id jega_id
 
   # Ensure pop-amma's daily disk-check cron exists in the gateway's
   # canonical store (the legacy jobs.json seed alone is not reliable
@@ -122,6 +122,28 @@ reconcile_crons() {
       log "pop-amma disk cron bound to ChatGPT Plus profile"
     else
       log "pop-amma disk cron account binding deferred (Plus login pending?)"
+    fi
+  fi
+
+  # jega-monitor daily strategy check: same canonical-store ensure
+  # and Plus-profile binding as the disk check above.
+  jega_id="$(cron_id_by_name "jega-monitor daily strategy check")"
+  if [ -n "$jega_id" ]; then
+    log "jega-monitor daily strategy cron already present"
+  else
+    "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
+      --name "jega-monitor daily strategy check" --cron "45 9 * * *" --tz Asia/Kolkata \
+      --agent jega-monitor --session isolated \
+      --message "Run the daily jega-strategy check now: execute python3 skills/jega-monitor/scripts/run.py --daily, then report per AGENTS.md (date(s) evaluated, signal or no-signal with checkpoint/prior15, priced-trade details when present, running forward tally and gate progress x/30, commit SHA and report link). On error, report the detail verbatim and stop." >/dev/null
+    log "jega-monitor daily strategy cron created"
+    jega_id="$(cron_id_by_name "jega-monitor daily strategy check")"
+  fi
+  if [ -n "$jega_id" ]; then
+    if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$jega_id" \
+      --model "openai/gpt-6-luna@openai:virtualsanjai@gmail.com" >/dev/null 2>&1; then
+      log "jega-monitor strategy cron bound to ChatGPT Plus profile"
+    else
+      log "jega-monitor strategy cron account binding deferred (Plus login pending?)"
     fi
   fi
 

@@ -107,8 +107,9 @@ if [ -z "$published" ]; then pass "no internal service ports are published"; els
 
 # 7. Idle token policy: 2026.12.2 retired the heartbeat monitor, so
 # the live config must carry no heartbeat key, tools stay minimal,
-# the only enabled cron jobs are the housekeeping disk check, and no
-# Strike agent has a cron job.
+# the only scheduled agent turns are the housekeeping disk check and
+# the jega-monitor daily strategy check (section 20), and no Strike
+# agent has a cron job.
 if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '! grep -q "\"heartbeat\"" /home/node/.openclaw/openclaw.json && grep -q "\"profile\": \"minimal\"" /home/node/.openclaw/openclaw.json'; then
   pass "no heartbeat monitor and tools profile minimal (zero idle tokens)"
 else
@@ -130,7 +131,7 @@ fi
 
 # 9. Default company identity: Fewg is the seeded company and
 # pop-amma is recorded as its housekeeping employee agent.
-if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Technical Evaluator","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","technical-evaluator","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
+if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Technical Evaluator","Strategy Monitor","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","technical-evaluator","jega-monitor","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
    "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "Employee agent of Fewg" /home/node/.openclaw/workspace-pop-amma/IDENTITY.md'; then
   pass "default company is Fewg with pop-amma and Strike department roles; Production floor bound, retired floors absent"
 else
@@ -185,11 +186,12 @@ if contains "$agents_json" '"strike-picker"' &&
    contains "$agents_json" '"strike-checker"' &&
    contains "$agents_json" '"strike-improver"' &&
    contains "$agents_json" '"technical-evaluator"' &&
+   contains "$agents_json" '"jega-monitor"' &&
    contains "$agents_json" '"pooja-priest"' &&
    contains "$agents_json" '"pop-amma"'; then
-  pass "gateway agents list includes the four Strike agents and pooja-priest"
+  pass "gateway agents list includes the four Strike agents, jega-monitor and pooja-priest"
 else
-  fail "gateway agents list does not include all Strike agents and pooja-priest"
+  fail "gateway agents list does not include all Strike agents, jega-monitor and pooja-priest"
 fi
 
 # 12. Strike workspace files seeded (recursive copy proof). The
@@ -375,10 +377,11 @@ fi
 chant_cron="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list --json 2>/dev/null || true)"
 chant_count="$(printf '%s' "$chant_cron" | grep -o '"name": "pooja priest hanuman chant"' | wc -l)"
 disk_count="$(printf '%s' "$chant_cron" | grep -o '"name": "pop-amma daily disk check"' | wc -l)"
-if [ "$chant_count" -eq 1 ] && [ "$disk_count" -eq 1 ]; then
-  pass "exactly one pooja chant cron and one pop-amma disk cron (no deploy duplicates)"
+jega_count="$(printf '%s' "$chant_cron" | grep -o '"name": "jega-monitor daily strategy check"' | wc -l)"
+if [ "$chant_count" -eq 1 ] && [ "$disk_count" -eq 1 ] && [ "$jega_count" -eq 1 ]; then
+  pass "exactly one pooja chant cron, one pop-amma disk cron and one jega-monitor strategy cron (no deploy duplicates)"
 else
-  fail "cron duplicates: pooja chant x$chant_count, pop-amma disk x$disk_count (expected 1 each)"
+  fail "cron duplicates: pooja chant x$chant_count, pop-amma disk x$disk_count, jega-monitor strategy x$jega_count (expected 1 each)"
 fi
 if contains "$chant_cron" "pooja priest hanuman chant" &&
    "${COMPOSE[@]}" exec -T fewg-openclaw node /home/node/.openclaw/scripts/pooja-chant.mjs >/dev/null 2>&1 &&
@@ -445,6 +448,55 @@ if [ "$(docker inspect -f '{{.State.Running}}' fewg-openclaw-backtest 2>/dev/nul
   fi
 else
   pass "Backtest gateway not running; Studio control-network attachment not required (skipped)"
+fi
+
+# 20. jega-monitor (Strategy Research): registration stays narrow
+# (pop-amma exec pattern, one-key skills allowlist), approvals carry
+# exactly the two runner commands, the workspace is seeded, and the
+# dry --check either passes or fails closed with a structured
+# host-prep error before /opt/fewg/jega-monitor is provisioned. The
+# check never commits, so it is safe to run on every deploy.
+if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
+const fs = require("fs");
+const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
+const e = c.agents?.entries?.["jega-monitor"];
+if (!e) process.exit(1);
+if (e.workspace !== "/home/node/.openclaw/workspace-jega-monitor") process.exit(1);
+if (e.agentDir !== "/home/node/.openclaw/agents/jega-monitor/agent") process.exit(1);
+if (e.model?.primary !== "openai/gpt-6-luna") process.exit(1);
+if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "process", "session_status"])) process.exit(1);
+const ex = e.tools?.exec;
+if (ex?.security !== "allowlist" || ex?.ask !== "on-miss" || ex?.host !== "gateway") process.exit(1);
+if (JSON.stringify(e.skills) !== JSON.stringify(["jega-monitor"])) process.exit(1);
+const a = JSON.parse(fs.readFileSync("/home/node/.openclaw/exec-approvals.json", "utf8"));
+const ap = a.agents?.["jega-monitor"];
+if (!ap || ap.security !== "allowlist" || ap.ask !== "on-miss") process.exit(1);
+const patterns = (ap.allowlist || []).map((x) => x.pattern);
+if (JSON.stringify(patterns) !== JSON.stringify([
+  "python3 skills/jega-monitor/scripts/run.py --daily",
+  "python3 skills/jega-monitor/scripts/run.py --check",
+])) process.exit(1);
+' && "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
+ws="/home/node/.openclaw/workspace-jega-monitor"
+test -f "$ws/IDENTITY.md" && test -f "$ws/AGENTS.md" && test -f "$ws/SOUL.md" &&
+grep -q "Employee agent of Fewg" "$ws/IDENTITY.md" &&
+grep -q "Strategy Research" "$ws/IDENTITY.md" &&
+test -f "$ws/skills/jega-monitor/SKILL.md" && test -f "$ws/skills/jega-monitor/scripts/run.py"
+'; then
+  pass "jega-monitor registered narrowly with exact runner approvals and seeded workspace"
+else
+  fail "jega-monitor registration, approvals or workspace is missing or widened"
+fi
+jega_check="$("${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'cd /home/node/.openclaw/workspace-jega-monitor && python3 skills/jega-monitor/scripts/run.py --check' 2>/dev/null || true)"
+case "$jega_check" in
+  *'"status": "check_ok"'*)
+    pass "jega-monitor --check passes (fetch + evaluator report verification, no commit)" ;;
+  *'"status": "error"'*'"repo_unavailable"'*)
+    pass "jega-monitor --check fails closed (host prep /opt/fewg/jega-monitor not provisioned yet)" ;;
+  *) fail "jega-monitor --check returned an unexpected result: $jega_check" ;;
+esac
+if contains "$jega_check" "PRIVATE KEY"; then
+  fail "jega-monitor --check output leaked key material"
 fi
 
 if [ "$FAILURES" -gt 0 ]; then
