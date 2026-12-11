@@ -472,10 +472,11 @@ if (JSON.stringify(e.skills) !== JSON.stringify(["jega-monitor"])) process.exit(
 const a = JSON.parse(fs.readFileSync("/home/node/.openclaw/exec-approvals.json", "utf8"));
 const ap = a.agents?.["jega-monitor"];
 if (!ap || ap.security !== "allowlist" || ap.ask !== "on-miss") process.exit(1);
-const patterns = (ap.allowlist || []).map((x) => x.pattern);
-if (JSON.stringify(patterns) !== JSON.stringify([
-  "python3 skills/jega-monitor/scripts/run.py --daily",
-  "python3 skills/jega-monitor/scripts/run.py --check",
+// Approval entries are executable glob + argPattern regex; a full
+// command string in `pattern` never matches (path-selector rule).
+if (JSON.stringify(ap.allowlist || []) !== JSON.stringify([
+  { pattern: "python3", argPattern: "^skills/jega-monitor/scripts/run\\.py --daily$" },
+  { pattern: "python3", argPattern: "^skills/jega-monitor/scripts/run\\.py --check$" },
 ])) process.exit(1);
 ' && "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
 ws="/home/node/.openclaw/workspace-jega-monitor"

@@ -410,13 +410,23 @@ if (mode === "openclaw") {
     },
     // jega-monitor: exactly the daily runner and its dry check form.
     // Anything else asks a human (on-miss) instead of executing.
+    // Approval matching is executable-glob + argPattern regex over the
+    // joined argv tail; a full command string in `pattern` contains
+    // "/" and is treated as an executable path selector that never
+    // matches (verified live 2026-12-11: automation run denied).
     "jega-monitor": {
       ...((approvals.agents || {})["jega-monitor"] || {}),
       security: "allowlist",
       ask: "on-miss",
       allowlist: [
-        { pattern: "python3 skills/jega-monitor/scripts/run.py --daily" },
-        { pattern: "python3 skills/jega-monitor/scripts/run.py --check" },
+        {
+          pattern: "python3",
+          argPattern: "^skills/jega-monitor/scripts/run\\.py --daily$",
+        },
+        {
+          pattern: "python3",
+          argPattern: "^skills/jega-monitor/scripts/run\\.py --check$",
+        },
       ],
     },
     // Strike Picker live lookup has one exact command. Replay stays
