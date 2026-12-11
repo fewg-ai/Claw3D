@@ -456,6 +456,7 @@ fi
 # dry --check either passes or fails closed with a structured
 # host-prep error before /opt/fewg/jega-monitor is provisioned. The
 # check never commits, so it is safe to run on every deploy.
+# shellcheck disable=SC2016
 if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
 const fs = require("fs");
 const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
