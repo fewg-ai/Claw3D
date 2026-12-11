@@ -92,12 +92,13 @@ done
 chmod 600 "$ENV_FILE"
 log "Google OAuth credentials loaded from VM secret file"
 
-# 915 Challenger Gemini API key (optional until the owner creates
-# it in Google AI Studio): workflow env (FEWG_GEMINI_API_KEY
-# production secret) wins, else the VM secrets/gemini.env file.
-# Merged with the same data-safe rewrite as the OAuth secret and
-# never logged. Absent key = deploy proceeds; the Challenger agent
-# stays pending-key (auth-shaped failure, no silent model swap).
+# Gemini API key plumbing (DORMANT since 2026-12-12: the Gemini
+# 915-challenger agent was retired — Muse is the 915 Challenger
+# now; the plumbing stays so a future Gemini agent needs only a
+# seed change): workflow env (FEWG_GEMINI_API_KEY production
+# secret) wins, else the VM secrets/gemini.env file. Merged with
+# the same data-safe rewrite as the OAuth secret and never logged.
+# Absent key = deploy proceeds; no agent currently needs the key.
 GEMINI_KEY="${GEMINI_API_KEY:-}"
 GEMINI_ENV="$DEPLOY_DIR/secrets/gemini.env"
 if [ -z "$GEMINI_KEY" ] && [ -f "$GEMINI_ENV" ]; then
@@ -114,9 +115,9 @@ if [ -n "$GEMINI_KEY" ]; then
   cat "$tmp_env" >"$ENV_FILE"
   rm -f "$tmp_env"
   chmod 600 "$ENV_FILE"
-  log "Gemini API key loaded for the 915 Challenger (value not logged)"
+  log "Gemini API key loaded (dormant plumbing; value not logged)"
 else
-  log "Gemini API key not supplied yet; 915 Challenger deploys pending-key"
+  log "Gemini API key not supplied; dormant plumbing, no agent needs it"
 fi
 
 # Email allowlist lives outside Git (production environment secret).
