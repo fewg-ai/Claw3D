@@ -92,6 +92,33 @@ done
 chmod 600 "$ENV_FILE"
 log "Google OAuth credentials loaded from VM secret file"
 
+# 915 Challenger Gemini API key (optional until the owner creates
+# it in Google AI Studio): workflow env (FEWG_GEMINI_API_KEY
+# production secret) wins, else the VM secrets/gemini.env file.
+# Merged with the same data-safe rewrite as the OAuth secret and
+# never logged. Absent key = deploy proceeds; the Challenger agent
+# stays pending-key (auth-shaped failure, no silent model swap).
+GEMINI_KEY="${GEMINI_API_KEY:-}"
+GEMINI_ENV="$DEPLOY_DIR/secrets/gemini.env"
+if [ -z "$GEMINI_KEY" ] && [ -f "$GEMINI_ENV" ]; then
+  GEMINI_KEY="$(grep '^GEMINI_API_KEY=' "$GEMINI_ENV" | head -n1 | cut -d= -f2-)"
+fi
+if [ -n "$GEMINI_KEY" ]; then
+  case "$GEMINI_KEY" in
+    AIza???????????????????????????????????|AQ.*) ;;
+    *) log "WARNING: GEMINI_API_KEY does not match the expected AI Studio key shape; loading it anyway" ;;
+  esac
+  tmp_env="$(mktemp)"
+  grep -v '^GEMINI_API_KEY=' "$ENV_FILE" >"$tmp_env" || true
+  printf 'GEMINI_API_KEY=%s\n' "$GEMINI_KEY" >>"$tmp_env"
+  cat "$tmp_env" >"$ENV_FILE"
+  rm -f "$tmp_env"
+  chmod 600 "$ENV_FILE"
+  log "Gemini API key loaded for the 915 Challenger (value not logged)"
+else
+  log "Gemini API key not supplied yet; 915 Challenger deploys pending-key"
+fi
+
 # Email allowlist lives outside Git (production environment secret).
 printf '%s\n' "$FEWG_ALLOWED_EMAILS" | tr ',' '\n' | tr '[:upper:]' '[:lower:]' | sed 's/^ *//;s/ *$//' | grep -v '^$' | sort -u >"$DEPLOY_DIR/secrets/authenticated-emails.txt"
 # oauth2-proxy runs as a non-root user that is not the file owner, so
@@ -208,7 +235,7 @@ else
   docker network create --internal --subnet "$STRIKE_SUBNET" "$STRIKE_NETWORK" >/dev/null
   log "department network $STRIKE_NETWORK created (internal, $STRIKE_SUBNET)"
 fi
-prep_volume fewg-claw3d-openclaw-config 1000:1000 700 "/mnt/workspace /mnt/workspace-pop-amma /mnt/workspace-jega-monitor /mnt/workspace-strike-picker /mnt/workspace-strike-checker /mnt/workspace-strike-improver /mnt/workspace-technical-evaluator /mnt/workspace-pooja-priest /mnt/cron /mnt/scripts /mnt/agents/pop-amma/agent /mnt/agents/jega-monitor/agent /mnt/agents/strike-picker/agent /mnt/agents/strike-checker/agent /mnt/agents/strike-improver/agent /mnt/agents/technical-evaluator/agent /mnt/agents/pooja-priest/agent"
+prep_volume fewg-claw3d-openclaw-config 1000:1000 700 "/mnt/workspace /mnt/workspace-pop-amma /mnt/workspace-jega-monitor /mnt/workspace-915-builder /mnt/workspace-915-challenger /mnt/workspace-strike-picker /mnt/workspace-strike-checker /mnt/workspace-strike-improver /mnt/workspace-technical-evaluator /mnt/workspace-pooja-priest /mnt/cron /mnt/scripts /mnt/agents/pop-amma/agent /mnt/agents/jega-monitor/agent /mnt/agents/915-builder/agent /mnt/agents/915-challenger/agent /mnt/agents/strike-picker/agent /mnt/agents/strike-checker/agent /mnt/agents/strike-improver/agent /mnt/agents/technical-evaluator/agent /mnt/agents/pooja-priest/agent"
 prep_volume fewg-claw3d-openclaw-workspace 1000:1000 700 "/mnt"
 prep_volume fewg-claw3d-claw3d-data 1000:1000 755 "/mnt/openclaw"
 prep_volume fewg-claw3d-caddy-data 0:0 755 "/mnt"

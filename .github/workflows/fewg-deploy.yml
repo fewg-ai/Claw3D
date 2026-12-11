@@ -53,6 +53,10 @@ jobs:
         env:
           CLAW3D_IMAGE_TAG: ${{ inputs.image_tag || github.event.workflow_run.head_sha || github.sha }}
           FEWG_ALLOWED_EMAILS: ${{ secrets.FEWG_ALLOWED_EMAILS }}
+          # 915 Challenger Google provider key (optional until the
+          # owner creates it in AI Studio; deploy proceeds without it
+          # and the Challenger stays pending-key).
+          GEMINI_API_KEY: ${{ secrets.FEWG_GEMINI_API_KEY }}
           DEPLOY_MODE: deploy
         run: |
           chmod +x deployment/fewg/scripts/*.sh

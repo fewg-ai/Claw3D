@@ -240,6 +240,17 @@ if (mode === "openclaw") {
         ...(((config.plugins || {}).entries || {}).openai || {}),
         enabled: true,
       },
+      // Google (Gemini) provider for the 915 Challenger. Auth is the
+      // AI Studio API key in the gateway env (GEMINI_API_KEY, wired
+      // in compose from the deploy .env; the owner supplies the key
+      // via the FEWG_GEMINI_API_KEY production secret or the VM
+      // secrets/gemini.env file). Seeding only enables the plugin;
+      // it never creates or rotates credentials. Gemini CLI OAuth
+      // into third-party tools is not used (terms violation).
+      google: {
+        ...(((config.plugins || {}).entries || {}).google || {}),
+        enabled: true,
+      },
     },
   };
   config.agents.defaults.model = {
@@ -251,6 +262,25 @@ if (mode === "openclaw") {
     "openai/gpt-6-astra": {},
     "openai/gpt-6-luna": {},
     "openai/gpt-5-mini": {},
+    // 915 Challenger model (Google provider default Pro-class id;
+    // confirm against `openclaw models list --provider google`
+    // once the API key is in place).
+    "google/gemini-3.1-pro-preview": {},
+  };
+  // Keep the model policy allowlist in step with the catalog above:
+  // union of whatever a previous seed/migration wrote, the three
+  // OpenAI models, and the Challenger's Gemini model.
+  config.agents.defaults.modelPolicy = {
+    ...(config.agents.defaults.modelPolicy || {}),
+    allow: [
+      ...new Set([
+        ...(((config.agents.defaults.modelPolicy || {}).allow) || []),
+        "openai/gpt-6-astra",
+        "openai/gpt-6-luna",
+        "openai/gpt-5-mini",
+        "google/gemini-3.1-pro-preview",
+      ]),
+    ],
   };
   const popAmmaWorkspace = "/home/node/.openclaw/workspace-pop-amma";
   config.agents.entries = {
@@ -300,6 +330,34 @@ if (mode === "openclaw") {
     // pattern): the two exact runner commands run silently, anything
     // else asks a human. Explicit one-key skills allowlist, as with
     // the Strike agents. No orders, no account APIs, no rule changes.
+    // Strategy Research: agents 915-builder and 915-challenger for
+    // sanjaiAI/915-jackpot (declared part of FEWG by the owner,
+    // 2026-12-11). Builder (GPT) authors overnight-options strategy
+    // specs; Challenger (Gemini) purely challenges them under the
+    // repo GEMINI.md charter. Debate phase is text-only: neither
+    // agent gets exec or any tool widening beyond the minimal
+    // profile, and neither holds credentials, data access, or
+    // order capability. Muse orchestrates rounds (commit spec ->
+    // SHA -> challenge -> verdict) from outside the gateway.
+    "915-builder": {
+      ...((config.agents.entries || {})["915-builder"] || {}),
+      name: "915-builder",
+      workspace: "/home/node/.openclaw/workspace-915-builder",
+      agentDir: "/home/node/.openclaw/agents/915-builder/agent",
+      identity: { name: "915 Builder", theme: "915-jackpot Strategy Builder" },
+      model: { primary: "openai/gpt-6-astra" },
+    },
+    "915-challenger": {
+      ...((config.agents.entries || {})["915-challenger"] || {}),
+      name: "915-challenger",
+      workspace: "/home/node/.openclaw/workspace-915-challenger",
+      agentDir: "/home/node/.openclaw/agents/915-challenger/agent",
+      identity: { name: "915 Challenger", theme: "915-jackpot Strategy Challenger" },
+      // No OpenAI fallback: a silent model swap would change who
+      // the Challenger is. Without GEMINI_API_KEY the agent fails
+      // auth-shaped, which is the honest pending-key state.
+      model: { primary: "google/gemini-3.1-pro-preview" },
+    },
     "jega-monitor": {
       ...((config.agents.entries || {})["jega-monitor"] || {}),
       name: "jega-monitor",
@@ -485,6 +543,8 @@ if (mode === "openclaw") {
   for (const [agentId, workspace] of [
     ["pop-amma", popAmmaWorkspace],
     ["jega-monitor", "/home/node/.openclaw/workspace-jega-monitor"],
+    ["915-builder", "/home/node/.openclaw/workspace-915-builder"],
+    ["915-challenger", "/home/node/.openclaw/workspace-915-challenger"],
     ["strike-picker", "/home/node/.openclaw/workspace-strike-picker"],
     ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
     ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
@@ -623,7 +683,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver, technical-evaluator) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; the technical-evaluator grades a checked live pick with rule-based entry cap, stop-loss, target and justification. All output is diagnostic and non-publishable. The jega-monitor keeps the daily paper-strategy record for the frozen 14:30 NIFTY Call benchmark (sanjaiAI/jega-strategy issue #9) current, evaluating each completed trading day and publishing the ledger and report. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver, technical-evaluator) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; the technical-evaluator grades a checked live pick with rule-based entry cap, stop-loss, target and justification. All output is diagnostic and non-publishable. The jega-monitor keeps the daily paper-strategy record for the frozen 14:30 NIFTY Call benchmark (sanjaiAI/jega-strategy issue #9) current, evaluating each completed trading day and publishing the ledger and report. The 915-builder and 915-challenger run the Builder-Challenger debate for the 915-jackpot overnight-options research (sanjaiAI/915-jackpot): the Builder pre-registers exact strategy specs, the Challenger tries to break them, and nothing advances without a zero-blocker verdict and owner finalization. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -763,6 +823,48 @@ if (mode === "openclaw") {
         commandMode: "ask",
       },
       {
+        id: "915-builder",
+        title: "Strategy Builder",
+        purpose:
+          "Author overnight-options strategy specs for sanjaiAI/915-jackpot: pre-register one hypothesis (S1-S5) as an exact frozen rule with declared search space, failure modes and falsification tests, and answer the 915 Challenger's blockers with revised specs or evidence requests.",
+        soul: "Inventive but exact. A strategy that cannot be written as computable rules is not a strategy yet; name failure modes before the data does.",
+        responsibilities: [
+          "Produce frozen, testable strategy specs in the Round 1 brief format",
+          "Answer every Challenger blocker with a revised rule or a named evidence test",
+          "Never quote experiment numbers not supplied by Muse's ledgers; never estimate prices or P&L",
+        ],
+        collaborators: ["915-challenger", "Fewg team"],
+        tools: [],
+        heartbeat: [],
+        emoji: "🧠",
+        creature: "strategy builder",
+        vibe: "inventive, exact, accountable",
+        userContext:
+          "915-builder is an employee agent of Fewg in Strategy Research, working on the Production floor.",
+        commandMode: "ask",
+      },
+      {
+        id: "915-challenger",
+        title: "Strategy Challenger",
+        purpose:
+          "Purely challenge the 915 Builder's strategy specs and experiment claims for sanjaiAI/915-jackpot under the GEMINI.md charter: recompute headline numbers, attack look-ahead, fill realism, censoring and overfitting, and return BLOCKED with pass/fail tests or READY with zero blockers.",
+        soul: "Skeptical, precise and unhurried. Loyalty is to the ledger, not to the idea; a reachable price is not a fill and a good story is not evidence.",
+        responsibilities: [
+          "Recompute every headline number from the experiment outputs provided",
+          "Raise numbered blockers, each citing the spec or ledger and stating a pass/fail test",
+          "Write reviews only; never edit specs, code, configs or ledgers",
+        ],
+        collaborators: ["915-builder", "Fewg team"],
+        tools: [],
+        heartbeat: [],
+        emoji: "⚖️",
+        creature: "strategy challenger",
+        vibe: "skeptical, precise, ledger-minded",
+        userContext:
+          "915-challenger is an employee agent of Fewg in Strategy Research, working on the Production floor.",
+        commandMode: "ask",
+      },
+      {
         id: "pooja-priest",
         title: "Pooja Priest",
         purpose:
@@ -798,9 +900,9 @@ if (mode === "openclaw") {
       title: "Fewg Headquarters",
       companyName: "Fewg",
       companyPrompt:
-        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report.",
+        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report; 915-builder, Strategy Builder authoring overnight-options specs; 915-challenger, Strategy Challenger breaking them before any experiment runs.",
       companyImprovedBrief:
-        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable. The jega-monitor evaluates each completed trading day under the frozen 14:30 NIFTY Call paper rule and publishes the updated ledger and report; paper evidence only.",
+        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable. The jega-monitor evaluates each completed trading day under the frozen 14:30 NIFTY Call paper rule and publishes the updated ledger and report; paper evidence only. The 915-builder pre-registers overnight-options hypotheses as exact frozen specs and the 915-challenger challenges them to a BLOCKED or READY verdict; research only, no orders.",
       companySummary: fewgCompanyPlan.summary,
       companyGeneratedAt: "2026-12-05T13:36:00.000Z",
       companyRoleTitles: [
@@ -810,6 +912,8 @@ if (mode === "openclaw") {
         "Strike Improver",
         "Technical Evaluator",
         "Strategy Monitor",
+        "Strategy Builder",
+        "Strategy Challenger",
         "Pooja Priest",
       ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),
