@@ -131,7 +131,7 @@ fi
 
 # 9. Default company identity: Fewg is the seeded company and
 # pop-amma is recorded as its housekeeping employee agent.
-if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Technical Evaluator","Strategy Monitor","Strategy Builder","Strategy Challenger","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","technical-evaluator","jega-monitor","915-builder","915-challenger","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
+if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Technical Evaluator","Strategy Monitor","Strategy Builder","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","technical-evaluator","jega-monitor","915-builder","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (ids.includes("915-challenger")) process.exit(1); if ((o.companyRoleTitles||[]).includes("Strategy Challenger")) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
    "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "Employee agent of Fewg" /home/node/.openclaw/workspace-pop-amma/IDENTITY.md'; then
   pass "default company is Fewg with pop-amma and Strike department roles; Production floor bound, retired floors absent"
 else
@@ -188,12 +188,12 @@ if contains "$agents_json" '"strike-picker"' &&
    contains "$agents_json" '"technical-evaluator"' &&
    contains "$agents_json" '"jega-monitor"' &&
    contains "$agents_json" '"915-builder"' &&
-   contains "$agents_json" '"915-challenger"' &&
+   ! contains "$agents_json" '"915-challenger"' &&
    contains "$agents_json" '"pooja-priest"' &&
    contains "$agents_json" '"pop-amma"'; then
-  pass "gateway agents list includes the four Strike agents, jega-monitor, 915-builder, 915-challenger and pooja-priest"
+  pass "gateway agents list includes the four Strike agents, jega-monitor, 915-builder and pooja-priest (915-challenger retired)"
 else
-  fail "gateway agents list does not include all Strike agents, jega-monitor, 915-builder, 915-challenger and pooja-priest"
+  fail "gateway agents list does not include all Strike agents, jega-monitor, 915-builder and pooja-priest, or retired 915-challenger is still listed"
 fi
 
 # 12. Strike workspace files seeded (recursive copy proof). The
@@ -503,49 +503,41 @@ if contains "$jega_check" "PRIVATE KEY"; then
   fail "jega-monitor --check output leaked key material"
 fi
 
-# 21. 915-builder + 915-challenger (Strategy Research): both
-# registered text-only (no exec widening, no skills), Builder on
-# the flagship GPT model, Challenger on the Gemini model with no
-# OpenAI fallback (a silent swap would change who the Challenger
-# is), the Gemini model present in the defaults catalog and model
-# policy allowlist, and both workspaces seeded. The Challenger's
-# live turn is not smoked here: without GEMINI_API_KEY it fails
-# auth-shaped by design (pending owner key step).
+# 21. 915-builder (Strategy Research) registered text-only (no
+# exec widening, no skills) on the flagship GPT model with its
+# workspace seeded; the Gemini 915-challenger agent retired
+# 2026-12-12 (Muse is the Challenger now, outside the gateway):
+# it must be ABSENT from the agent entries, and no google/* model
+# may remain in the defaults catalog or model policy allowlist.
+# The Google provider plugin stays enabled (dormant key plumbing).
 # shellcheck disable=SC2016
 if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
 const fs = require("fs");
 const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
 const b = c.agents?.entries?.["915-builder"];
-const h = c.agents?.entries?.["915-challenger"];
-if (!b || !h) process.exit(1);
+if (!b) process.exit(1);
+if (c.agents?.entries?.["915-challenger"]) process.exit(1);
 if (b.workspace !== "/home/node/.openclaw/workspace-915-builder") process.exit(1);
 if (b.agentDir !== "/home/node/.openclaw/agents/915-builder/agent") process.exit(1);
 if (b.model?.primary !== "openai/gpt-6-astra") process.exit(1);
-if (h.workspace !== "/home/node/.openclaw/workspace-915-challenger") process.exit(1);
-if (h.agentDir !== "/home/node/.openclaw/agents/915-challenger/agent") process.exit(1);
-if (h.model?.primary !== "google/gemini-3.1-pro-preview") process.exit(1);
-if ((h.model?.fallbacks || []).length !== 0) process.exit(1);
-for (const e of [b, h]) {
-  const allow = e.tools?.alsoAllow || [];
-  if (allow.includes("exec") || allow.includes("process")) process.exit(1);
-  if (e.tools?.exec) process.exit(1);
-  if ((e.skills || []).length !== 0) process.exit(1);
-}
-if (!c.agents?.defaults?.models?.["google/gemini-3.1-pro-preview"]) process.exit(1);
+const allow = b.tools?.alsoAllow || [];
+if (allow.includes("exec") || allow.includes("process")) process.exit(1);
+if (b.tools?.exec) process.exit(1);
+if ((b.skills || []).length !== 0) process.exit(1);
+if (c.agents?.defaults?.models?.["google/gemini-3.1-pro-preview"]) process.exit(1);
 const pol = c.agents?.defaults?.modelPolicy?.allow || [];
-if (!pol.includes("google/gemini-3.1-pro-preview")) process.exit(1);
+if (pol.some((id) => id.startsWith("google/"))) process.exit(1);
 if (!pol.includes("openai/gpt-6-astra")) process.exit(1);
 if (c.plugins?.entries?.google?.enabled !== true) process.exit(1);
 ' && "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
-for ws in /home/node/.openclaw/workspace-915-builder /home/node/.openclaw/workspace-915-challenger; do
-  test -f "$ws/IDENTITY.md" && test -f "$ws/AGENTS.md" && test -f "$ws/SOUL.md" &&
-  grep -q "Employee agent of Fewg" "$ws/IDENTITY.md" &&
-  grep -q "Strategy Research" "$ws/IDENTITY.md" || exit 1
-done
+ws=/home/node/.openclaw/workspace-915-builder
+test -f "$ws/IDENTITY.md" && test -f "$ws/AGENTS.md" && test -f "$ws/SOUL.md" &&
+grep -q "Employee agent of Fewg" "$ws/IDENTITY.md" &&
+grep -q "Strategy Research" "$ws/IDENTITY.md"
 '; then
-  pass "915-builder and 915-challenger registered text-only with seeded workspaces and Gemini model policy"
+  pass "915-builder registered text-only with seeded workspace; 915-challenger retired and no google model in policy"
 else
-  fail "915 agent registration, model policy or workspace is missing or widened"
+  fail "915-builder registration missing/widened, or retired 915-challenger/google policy still present"
 fi
 
 if [ "$FAILURES" -gt 0 ]; then

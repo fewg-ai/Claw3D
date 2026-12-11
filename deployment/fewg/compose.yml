@@ -155,11 +155,12 @@ services:
       # token auth is mutually exclusive with trusted-proxy and the
       # gateway refuses to start when both are configured.
       OPENCLAW_GATEWAY_PASSWORD: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN is required}
-      # 915 Challenger (Google provider): AI Studio API key, merged
-      # into the deploy .env by deploy.sh from the FEWG_GEMINI_API_KEY
-      # production secret or the VM secrets/gemini.env file. Empty
-      # until the owner supplies it; the Challenger then fails
-      # auth-shaped (pending key), never silently on another model.
+      # Google provider API key (DORMANT since 2026-12-12: the
+      # Gemini 915-challenger agent was retired — Muse is the 915
+      # Challenger now; plumbing kept for a future Gemini agent).
+      # Merged into the deploy .env by deploy.sh from the
+      # FEWG_GEMINI_API_KEY production secret or the VM
+      # secrets/gemini.env file. No agent currently needs it.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
       - openclaw-config:/home/node/.openclaw
