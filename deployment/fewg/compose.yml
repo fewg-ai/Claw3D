@@ -158,6 +158,17 @@ services:
     volumes:
       - openclaw-config:/home/node/.openclaw
       - openclaw-workspace:/home/node/.openclaw/workspace
+      # jega-monitor (Strategy Research): read-only Dhan candle bridge
+      # socket for completed-day evaluation, the strategy checkout it
+      # commits back to, and its VM-only deploy key (path reference
+      # only; the key never enters Git). Host paths under
+      # /opt/fewg/jega-monitor are provisioned separately on the VM.
+      - /run/fewg-candles:/run/fewg-candles:ro
+      - /opt/fewg/jega-monitor/repo:/home/node/jega-strategy:rw
+      - /opt/fewg/jega-monitor/deploy_key:/home/node/.ssh/jega_deploy_key:ro
+    # fewg-candles group (gid 985 on the VM) for bridge socket access.
+    group_add:
+      - "985"
     networks:
       - fewg-claw3d-network
       # Department network (internal, created/ensured by deploy.sh):

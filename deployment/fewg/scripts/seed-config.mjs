@@ -290,6 +290,32 @@ if (mode === "openclaw") {
         exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
       },
     },
+    // Strategy Research: agent jega-monitor. Daily paper-strategy
+    // monitor for sanjaiAI/jega-strategy issue #9 (frozen 14:30 NIFTY
+    // ITM Call benchmark). Like pop-amma it is a thin face over one
+    // deterministic script: the skill runner syncs the bind-mounted
+    // strategy checkout, runs the repository evaluator on completed
+    // trading days only, and commits daily_monitoring/ back with a
+    // VM-only deploy key. Exec stays allowlist + on-miss (pop-amma
+    // pattern): the two exact runner commands run silently, anything
+    // else asks a human. Explicit one-key skills allowlist, as with
+    // the Strike agents. No orders, no account APIs, no rule changes.
+    "jega-monitor": {
+      ...((config.agents.entries || {})["jega-monitor"] || {}),
+      name: "jega-monitor",
+      workspace: "/home/node/.openclaw/workspace-jega-monitor",
+      agentDir: "/home/node/.openclaw/agents/jega-monitor/agent",
+      identity: { name: "Jega Monitor", theme: "Strategy research monitor" },
+      model: {
+        primary: "openai/gpt-6-luna",
+        fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
+      },
+      tools: {
+        alsoAllow: ["exec", "process", "session_status"],
+        exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
+      },
+      skills: ["jega-monitor"],
+    },
     // Strike Pickers department (replay by default; live lookup is
     // controlled by the separate Dhan-readonly deployment profile). Each agent is
     // a thin office face over the deterministic fewg-strike-engine
@@ -382,6 +408,17 @@ if (mode === "openclaw") {
       ask: "on-miss",
       allowlist: [{ pattern: "df *" }, { pattern: "df" }],
     },
+    // jega-monitor: exactly the daily runner and its dry check form.
+    // Anything else asks a human (on-miss) instead of executing.
+    "jega-monitor": {
+      ...((approvals.agents || {})["jega-monitor"] || {}),
+      security: "allowlist",
+      ask: "on-miss",
+      allowlist: [
+        { pattern: "python3 skills/jega-monitor/scripts/run.py --daily" },
+        { pattern: "python3 skills/jega-monitor/scripts/run.py --check" },
+      ],
+    },
     // Strike Picker live lookup has one exact command. Replay stays
     // available through bounded argument patterns; other agents keep
     // their script-only allowlists. Anything else asks a human.
@@ -437,6 +474,7 @@ if (mode === "openclaw") {
   };
   for (const [agentId, workspace] of [
     ["pop-amma", popAmmaWorkspace],
+    ["jega-monitor", "/home/node/.openclaw/workspace-jega-monitor"],
     ["strike-picker", "/home/node/.openclaw/workspace-strike-picker"],
     ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
     ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
@@ -493,9 +531,35 @@ if (mode === "openclaw") {
         "Run the daily housekeeping disk check now: execute `df -h /` and `df -h`, then report in the format from AGENTS.md (root used/size/percent/available, status OK/WARNING/CRITICAL).",
     },
   };
-  cron.jobs = [...jobs.filter((j) => j.id !== jobId), stableCronJob(jobs.find((j) => j.id === jobId), dailyJob)];
+  // Daily 09:45 Asia/Kolkata strategy check: evaluates every
+  // completed trading day not yet in the jega-strategy ledger (the
+  // previous session's candles are fetchable the next day, so the
+  // morning run covers it; weekends and holidays no-op).
+  const jegaJobId = "jega-monitor-daily";
+  const jegaJob = {
+    id: jegaJobId,
+    name: "jega-monitor daily strategy check",
+    enabled: true,
+    agentId: "jega-monitor",
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+    state: {},
+    schedule: { kind: "cron", expr: "45 9 * * *", tz: "Asia/Kolkata" },
+    sessionTarget: "isolated",
+    wakeMode: "now",
+    payload: {
+      kind: "agentTurn",
+      message:
+        "Run the daily jega-strategy check now: execute `python3 skills/jega-monitor/scripts/run.py --daily`, then report per AGENTS.md (date(s) evaluated, signal or no-signal with checkpoint/prior15, priced-trade details when present, running forward tally and gate progress x/30, commit SHA and report link). On error, report the detail verbatim and stop.",
+    },
+  };
+  cron.jobs = [
+    ...jobs.filter((j) => j.id !== jobId && j.id !== jegaJobId),
+    stableCronJob(jobs.find((j) => j.id === jobId), dailyJob),
+    stableCronJob(jobs.find((j) => j.id === jegaJobId), jegaJob),
+  ];
   writeJson(cronPath, cron);
-  console.log("openclaw.json seeded (no heartbeat monitor, tools minimal, pop-amma + daily disk cron)");
+  console.log("openclaw.json seeded (no heartbeat monitor, tools minimal, pop-amma + jega-monitor daily crons)");
 } else if (mode === "claw3d") {
   const path = "/data/openclaw/claw3d/settings.json";
   const settings = readJson(path);
@@ -549,7 +613,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver, technical-evaluator) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; the technical-evaluator grades a checked live pick with rule-based entry cap, stop-loss, target and justification. All output is diagnostic and non-publishable. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver, technical-evaluator) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; the technical-evaluator grades a checked live pick with rule-based entry cap, stop-loss, target and justification. All output is diagnostic and non-publishable. The jega-monitor keeps the daily paper-strategy record for the frozen 14:30 NIFTY Call benchmark (sanjaiAI/jega-strategy issue #9) current, evaluating each completed trading day and publishing the ledger and report. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -668,6 +732,27 @@ if (mode === "openclaw") {
         commandMode: "ask",
       },
       {
+        id: "jega-monitor",
+        title: "Strategy Monitor",
+        purpose:
+          "Keep the daily paper-strategy record for the frozen 14:30 NIFTY ITM Call benchmark (sanjaiAI/jega-strategy issue #9) current: evaluate each completed trading day, publish the ledger and report, and report the running tally.",
+        soul: "Calm, precise and ledger-minded. Numbers first, then one line of interpretation; a no-signal day recorded cleanly is a good day's work.",
+        responsibilities: [
+          "Run the daily strategy check at 09:45 Asia/Kolkata via the jega-monitor skill",
+          "Report signal or no-signal per evaluated date, with priced-trade details and the forward tally toward the 30-trade gate",
+          "Report missing data as missing and errors verbatim; never change the frozen rule",
+        ],
+        collaborators: ["Fewg team"],
+        tools: ["python3 skills/jega-monitor/scripts/run.py --daily"],
+        heartbeat: [],
+        emoji: "🧭",
+        creature: "strategy monitor",
+        vibe: "calm, precise, ledger-minded",
+        userContext:
+          "jega-monitor is an employee agent of Fewg in Strategy Research, working on the Production floor.",
+        commandMode: "ask",
+      },
+      {
         id: "pooja-priest",
         title: "Pooja Priest",
         purpose:
@@ -703,9 +788,9 @@ if (mode === "openclaw") {
       title: "Fewg Headquarters",
       companyName: "Fewg",
       companyPrompt:
-        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup).",
+        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report.",
       companyImprovedBrief:
-        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable.",
+        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable. The jega-monitor evaluates each completed trading day under the frozen 14:30 NIFTY Call paper rule and publishes the updated ledger and report; paper evidence only.",
       companySummary: fewgCompanyPlan.summary,
       companyGeneratedAt: "2026-12-05T13:36:00.000Z",
       companyRoleTitles: [
@@ -714,6 +799,7 @@ if (mode === "openclaw") {
         "Strike Checker",
         "Strike Improver",
         "Technical Evaluator",
+        "Strategy Monitor",
         "Pooja Priest",
       ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),
