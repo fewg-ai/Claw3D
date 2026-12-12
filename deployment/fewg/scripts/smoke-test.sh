@@ -131,7 +131,7 @@ fi
 
 # 9. Default company identity: Fewg is the seeded company and
 # pop-amma is recorded as its housekeeping employee agent.
-if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Technical Evaluator","Strategy Monitor","Strategy Builder","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","technical-evaluator","jega-monitor","915-builder","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (ids.includes("915-challenger")) process.exit(1); if ((o.companyRoleTitles||[]).includes("Strategy Challenger")) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
+if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Technical Evaluator","Strategy Monitor","Strategy Builder","Strategy Backtester","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","technical-evaluator","jega-monitor","915-builder","915-backtester","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (ids.includes("915-challenger")) process.exit(1); if ((o.companyRoleTitles||[]).includes("Strategy Challenger")) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
    "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "Employee agent of Fewg" /home/node/.openclaw/workspace-pop-amma/IDENTITY.md'; then
   pass "default company is Fewg with pop-amma and Strike department roles; Production floor bound, retired floors absent"
 else
@@ -188,12 +188,13 @@ if contains "$agents_json" '"strike-picker"' &&
    contains "$agents_json" '"technical-evaluator"' &&
    contains "$agents_json" '"jega-monitor"' &&
    contains "$agents_json" '"915-builder"' &&
+   contains "$agents_json" '"915-backtester"' &&
    ! contains "$agents_json" '"915-challenger"' &&
    contains "$agents_json" '"pooja-priest"' &&
    contains "$agents_json" '"pop-amma"'; then
-  pass "gateway agents list includes the four Strike agents, jega-monitor, 915-builder and pooja-priest (915-challenger retired)"
+  pass "gateway agents list includes the four Strike agents, jega-monitor, 915-builder, 915-backtester and pooja-priest (915-challenger retired)"
 else
-  fail "gateway agents list does not include all Strike agents, jega-monitor, 915-builder and pooja-priest, or retired 915-challenger is still listed"
+  fail "gateway agents list does not include all Strike agents, jega-monitor, 915-builder, 915-backtester and pooja-priest, or retired 915-challenger is still listed"
 fi
 
 # 12. Strike workspace files seeded (recursive copy proof). The
@@ -538,6 +539,60 @@ grep -q "Strategy Research" "$ws/IDENTITY.md"
   pass "915-builder registered text-only with seeded workspace; 915-challenger retired and no google model in policy"
 else
   fail "915-builder registration missing/widened, or retired 915-challenger/google policy still present"
+fi
+
+# 22. 915-backtester (Strategy Research) registered narrowly on
+# the Luna utility model (all maths script-side) with the exact
+# runner + read-only bridge approvals and seeded workspace; its
+# --check must pass (or fail closed before VM host prep) and never
+# leak key material. The runner enforces the Challenger-READY gate
+# in code; the agent holds no order or account capability.
+# shellcheck disable=SC2016
+if "${COMPOSE[@]}" exec -T fewg-openclaw node -e '
+const fs = require("fs");
+const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
+const e = c.agents?.entries?.["915-backtester"];
+if (!e) process.exit(1);
+if (e.workspace !== "/home/node/.openclaw/workspace-915-backtester") process.exit(1);
+if (e.agentDir !== "/home/node/.openclaw/agents/915-backtester/agent") process.exit(1);
+if (e.model?.primary !== "openai/gpt-6-luna") process.exit(1);
+if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "process", "session_status"])) process.exit(1);
+const ex = e.tools?.exec;
+if (ex?.security !== "allowlist" || ex?.ask !== "on-miss" || ex?.host !== "gateway") process.exit(1);
+if (JSON.stringify(e.skills) !== JSON.stringify(["915-backtest"])) process.exit(1);
+const a = JSON.parse(fs.readFileSync("/home/node/.openclaw/exec-approvals.json", "utf8"));
+const ap = a.agents?.["915-backtester"];
+if (!ap || ap.security !== "allowlist" || ap.ask !== "on-miss") process.exit(1);
+// Approval entries are executable glob + argPattern regex; a full
+// command string in `pattern` never matches (path-selector rule).
+if (JSON.stringify(ap.allowlist || []) !== JSON.stringify([
+  { pattern: "python3", argPattern: "^skills/915-backtest/scripts/run\\.py --check$" },
+  { pattern: "python3", argPattern: "^skills/915-backtest/scripts/run\\.py --run [A-Za-z0-9._/-]+ [0-9a-f]{40}$" },
+  { pattern: "nifty-candles", argPattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+  { pattern: "nifty-option-candles", argPattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]+ (CE|PE) [0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+  { pattern: "nifty-rolling-option", argPattern: "^[A-Za-z0-9._/-]+$" },
+])) process.exit(1);
+' && "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
+ws="/home/node/.openclaw/workspace-915-backtester"
+test -f "$ws/IDENTITY.md" && test -f "$ws/AGENTS.md" && test -f "$ws/SOUL.md" &&
+grep -q "Employee agent of Fewg" "$ws/IDENTITY.md" &&
+grep -q "Strategy Research" "$ws/IDENTITY.md" &&
+test -f "$ws/skills/915-backtest/SKILL.md" && test -f "$ws/skills/915-backtest/scripts/run.py"
+'; then
+  pass "915-backtester registered narrowly with exact runner/bridge approvals and seeded workspace"
+else
+  fail "915-backtester registration, approvals or workspace is missing or widened"
+fi
+bt_check="$("${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'cd /home/node/.openclaw/workspace-915-backtester && python3 skills/915-backtest/scripts/run.py --check' 2>/dev/null || true)"
+case "$bt_check" in
+  *'"status": "check_ok"'*)
+    pass "915-backtester --check passes (checkout sync + gate/bridge verification, no commit)" ;;
+  *'"status": "error"'*'"repo_unavailable"'*)
+    pass "915-backtester --check fails closed (host prep /opt/fewg/915-backtester not provisioned yet)" ;;
+  *) fail "915-backtester --check returned an unexpected result: $bt_check" ;;
+esac
+if contains "$bt_check" "PRIVATE KEY"; then
+  fail "915-backtester --check output leaked key material"
 fi
 
 if [ "$FAILURES" -gt 0 ]; then

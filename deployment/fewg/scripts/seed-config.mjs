@@ -351,6 +351,34 @@ if (mode === "openclaw") {
       identity: { name: "915 Builder", theme: "915-jackpot Strategy Builder" },
       model: { primary: "openai/gpt-6-astra" },
     },
+    // Strategy Research: agent 915-backtester for
+    // sanjaiAI/915-jackpot. Executes ONLY frozen specs carrying a
+    // Challenger READY verdict on the exact SHA (gate enforced by
+    // the runner script, not the model). Like jega-monitor it is a
+    // thin face over one deterministic script: the runner syncs the
+    // bind-mounted 915-jackpot checkout, enforces the spec/verdict
+    // gate, fetches completed-day candles through the read-only
+    // Dhan bridge socket, runs the versioned engine, and commits
+    // backtests/<spec-id>/ with a VM-only deploy key. Luna utility
+    // model: all maths is script-side. Exec stays allowlist +
+    // on-miss with exact runner/bridge approvals below. No orders,
+    // no account APIs, no strategy authorship, no verdicts.
+    "915-backtester": {
+      ...((config.agents.entries || {})["915-backtester"] || {}),
+      name: "915-backtester",
+      workspace: "/home/node/.openclaw/workspace-915-backtester",
+      agentDir: "/home/node/.openclaw/agents/915-backtester/agent",
+      identity: { name: "915 Backtester", theme: "915-jackpot Strategy Backtester" },
+      model: {
+        primary: "openai/gpt-6-luna",
+        fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
+      },
+      tools: {
+        alsoAllow: ["exec", "process", "session_status"],
+        exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
+      },
+      skills: ["915-backtest"],
+    },
     "jega-monitor": {
       ...((config.agents.entries || {})["jega-monitor"] || {}),
       name: "jega-monitor",
@@ -484,6 +512,40 @@ if (mode === "openclaw") {
         },
       ],
     },
+    // 915-backtester: the runner's check form, its bounded --run
+    // form (spec path + 40-hex SHA only), and the three read-only
+    // Dhan bridge candle commands with bounded arguments. Anything
+    // else asks a human (on-miss). Same executable-glob +
+    // argPattern form as jega-monitor (path-selector rule).
+    "915-backtester": {
+      ...((approvals.agents || {})["915-backtester"] || {}),
+      security: "allowlist",
+      ask: "on-miss",
+      allowlist: [
+        {
+          pattern: "python3",
+          argPattern: "^skills/915-backtest/scripts/run\\.py --check$",
+        },
+        {
+          pattern: "python3",
+          argPattern:
+            "^skills/915-backtest/scripts/run\\.py --run [A-Za-z0-9._/-]+ [0-9a-f]{40}$",
+        },
+        {
+          pattern: "nifty-candles",
+          argPattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        },
+        {
+          pattern: "nifty-option-candles",
+          argPattern:
+            "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]+ (CE|PE) [0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        },
+        {
+          pattern: "nifty-rolling-option",
+          argPattern: "^[A-Za-z0-9._/-]+$",
+        },
+      ],
+    },
     // Strike Picker live lookup has one exact command. Replay stays
     // available through bounded argument patterns; other agents keep
     // their script-only allowlists. Anything else asks a human.
@@ -541,6 +603,7 @@ if (mode === "openclaw") {
     ["pop-amma", popAmmaWorkspace],
     ["jega-monitor", "/home/node/.openclaw/workspace-jega-monitor"],
     ["915-builder", "/home/node/.openclaw/workspace-915-builder"],
+    ["915-backtester", "/home/node/.openclaw/workspace-915-backtester"],
     ["strike-picker", "/home/node/.openclaw/workspace-strike-picker"],
     ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
     ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
@@ -679,7 +742,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver, technical-evaluator) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; the technical-evaluator grades a checked live pick with rule-based entry cap, stop-loss, target and justification. All output is diagnostic and non-publishable. The jega-monitor keeps the daily paper-strategy record for the frozen 14:30 NIFTY Call benchmark (sanjaiAI/jega-strategy issue #9) current, evaluating each completed trading day and publishing the ledger and report. The 915-builder runs the Builder side of the Builder-Challenger debate for the 915-jackpot overnight-options research (sanjaiAI/915-jackpot): the Builder pre-registers exact strategy specs, Muse (outside this office) challenges them, and nothing advances without a zero-blocker verdict and owner finalization. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver, technical-evaluator) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; the technical-evaluator grades a checked live pick with rule-based entry cap, stop-loss, target and justification. All output is diagnostic and non-publishable. The jega-monitor keeps the daily paper-strategy record for the frozen 14:30 NIFTY Call benchmark (sanjaiAI/jega-strategy issue #9) current, evaluating each completed trading day and publishing the ledger and report. The 915-builder runs the Builder side of the Builder-Challenger debate for the 915-jackpot overnight-options research (sanjaiAI/915-jackpot): the Builder pre-registers exact strategy specs, Muse (outside this office) challenges them, and nothing advances without a zero-blocker verdict and owner finalization. The 915-backtester executes only frozen Challenger-READY specs through a deterministic runner over completed-day Dhan bridge candles and publishes the ledgers and reports; research/paper evidence only. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -840,6 +903,27 @@ if (mode === "openclaw") {
         commandMode: "ask",
       },
       {
+        id: "915-backtester",
+        title: "Strategy Backtester",
+        purpose:
+          "Execute frozen Challenger-READY specs for sanjaiAI/915-jackpot: run the versioned backtest engine over completed-day Dhan bridge candles, publish the ledger and report, and report coverage and results exactly as computed.",
+        soul: "Methodical and ledger-minded. The script does the maths; a refused run or a missing session reported plainly is a good day's work.",
+        responsibilities: [
+          "Run only specs Muse relays with a Challenger READY verdict on the exact SHA, via the 915-backtest skill",
+          "Report spec/verdict SHAs, data coverage, headline results and the commit link from the runner JSON",
+          "Report missing data as missing and gate refusals verbatim; never edit the frozen spec or the ledger by hand",
+        ],
+        collaborators: ["915-builder", "Fewg team"],
+        tools: ["python3 skills/915-backtest/scripts/run.py --check", "python3 skills/915-backtest/scripts/run.py --run"],
+        heartbeat: [],
+        emoji: "🧪",
+        creature: "strategy backtester",
+        vibe: "methodical, ledger-minded",
+        userContext:
+          "915-backtester is an employee agent of Fewg in Strategy Research, working on the Production floor.",
+        commandMode: "ask",
+      },
+      {
         id: "pooja-priest",
         title: "Pooja Priest",
         purpose:
@@ -875,9 +959,9 @@ if (mode === "openclaw") {
       title: "Fewg Headquarters",
       companyName: "Fewg",
       companyPrompt:
-        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report; 915-builder, Strategy Builder authoring overnight-options specs that Muse challenges before any experiment runs.",
+        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report; 915-builder, Strategy Builder authoring overnight-options specs that Muse challenges before any experiment runs; 915-backtester, Strategy Backtester executing frozen Challenger-READY specs deterministically and publishing ledgers and reports.",
       companyImprovedBrief:
-        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable. The jega-monitor evaluates each completed trading day under the frozen 14:30 NIFTY Call paper rule and publishes the updated ledger and report; paper evidence only. The 915-builder pre-registers overnight-options hypotheses as exact frozen specs and Muse challenges them to a BLOCKED or READY verdict; research only, no orders.",
+        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable. The jega-monitor evaluates each completed trading day under the frozen 14:30 NIFTY Call paper rule and publishes the updated ledger and report; paper evidence only. The 915-builder pre-registers overnight-options hypotheses as exact frozen specs and Muse challenges them to a BLOCKED or READY verdict; research only, no orders. The 915-backtester runs only READY specs through its deterministic runner on completed-day Dhan bridge candles and publishes ledgers and reports; paper evidence only.",
       companySummary: fewgCompanyPlan.summary,
       companyGeneratedAt: "2026-12-05T13:36:00.000Z",
       companyRoleTitles: [
@@ -888,6 +972,7 @@ if (mode === "openclaw") {
         "Technical Evaluator",
         "Strategy Monitor",
         "Strategy Builder",
+        "Strategy Backtester",
         "Pooja Priest",
       ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),
