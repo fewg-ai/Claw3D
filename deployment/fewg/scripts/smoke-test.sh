@@ -567,7 +567,7 @@ if (!ap || ap.security !== "allowlist" || ap.ask !== "on-miss") process.exit(1);
 // command string in `pattern` never matches (path-selector rule).
 if (JSON.stringify(ap.allowlist || []) !== JSON.stringify([
   { pattern: "python3", argPattern: "^skills/915-backtest/scripts/run\\.py --check$" },
-  { pattern: "python3", argPattern: "^skills/915-backtest/scripts/run\\.py --run [A-Za-z0-9._/-]+ [0-9a-f]{40}$" },
+  { pattern: "python3", argPattern: "^skills/915-backtest/scripts/run\\.py --run [A-Za-z0-9._/-]+ [0-9a-f]{40} (counts-phaseB|dev)$" },
   { pattern: "nifty-candles", argPattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
   { pattern: "nifty-option-candles", argPattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]+ (CE|PE) [0-9]{4}-[0-9]{2}-[0-9]{2}$" },
   { pattern: "nifty-rolling-option", argPattern: "^[A-Za-z0-9._/-]+$" },

@@ -529,7 +529,7 @@ if (mode === "openclaw") {
         {
           pattern: "python3",
           argPattern:
-            "^skills/915-backtest/scripts/run\\.py --run [A-Za-z0-9._/-]+ [0-9a-f]{40}$",
+            "^skills/915-backtest/scripts/run\\.py --run [A-Za-z0-9._/-]+ [0-9a-f]{40} (counts-phaseB|dev)$",
         },
         {
           pattern: "nifty-candles",
