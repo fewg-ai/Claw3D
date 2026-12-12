@@ -180,6 +180,12 @@ services:
       # /opt/fewg/915-backtester are provisioned separately on the VM.
       - /opt/fewg/915-backtester/repo:/home/node/915-jackpot:rw
       - /opt/fewg/915-backtester/deploy_key:/home/node/.ssh/915_deploy_key:ro
+      # 915-backtester engine inputs (read-only): the recorded-data
+      # archive (completed-day Dhan candles, group fewg-candles
+      # readable) and the calibration freeze (h.json). Raw data never
+      # leaves the VM; the runner commits only backtests/ ledgers.
+      - /opt/fewg/recorded-data/915-dev:/home/node/915-archive:ro
+      - /opt/fewg/recorded-data/915-calibration:/home/node/915-calibration:ro
       # Pinned GitHub host key (the .ssh dir itself is not writable
       # by node, so accept-new could never persist the pin).
       - /opt/fewg/jega-monitor/known_hosts:/home/node/.ssh/known_hosts:ro

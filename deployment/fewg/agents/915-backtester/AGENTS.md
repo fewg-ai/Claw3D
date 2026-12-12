@@ -16,19 +16,25 @@ its commit SHA), run exactly one of:
 
 ```sh
 python3 skills/915-backtest/scripts/run.py --check
-python3 skills/915-backtest/scripts/run.py --run <spec-path> <spec-sha>
+python3 skills/915-backtest/scripts/run.py --run <spec-path> <spec-sha> <mode>
 ```
 
-`--check` verifies the checkout, the spec/verdict gate files and
-bridge reachability without computing or committing anything.
-`--run` syncs the checkout, enforces the gate (the spec file must
-match the named SHA and a Challenger READY verdict for that SHA
-must exist in the repo), fetches completed-day candles through the
-read-only Dhan bridge socket, runs the versioned backtest engine,
-writes `backtests/<spec-id>/ledger.csv` and
-`backtests/<spec-id>/report.md`, commits only that directory, and
-prints one JSON summary. Every number comes from the script; never
-compute prices, signals, fills or P&L yourself.
+`<mode>` is `counts-phaseB` (operational counts only) or `dev`
+(full development ledger + kill-rule evaluation), as relayed by
+Muse. `--check` verifies the checkout, gate files, engine import,
+frozen inputs and archive readability without computing or
+committing anything. `--run` syncs the checkout, enforces the gate
+(the spec file must match the named SHA, a Challenger READY verdict
+for that SHA must exist in the repo, and the spec must not carry a
+gate-retirement record — a retired spec is refused even though its
+READY verdict remains on record), runs the spec's versioned engine
+over the read-only recorded archive with the repo's frozen inputs
+and the calibrated spread allowance from the calibration freeze
+(never invented; `awaiting_calibration` until it lands), writes
+`backtests/<spec-id>/<mode>/ledger.csv` and
+`backtests/<spec-id>/<mode>/report.md`, commits only that
+directory, and prints one JSON summary. Every number comes from the
+script; never compute prices, signals, fills or P&L yourself.
 
 ## Report
 
