@@ -12,9 +12,11 @@ publication WITHHELD.
 Usage:
   python3 skills/strategy3-picker/scripts/run.py --now
 
-Exit codes: 0 candidates returned, 3 blocked (outside market hours
-or data unavailable), 5 transport failure. No credentials are
-accepted or needed.
+Runs 24x7 (owner directive 2026-12-14): outside market hours the
+engine returns the last available data with market_open:false, which
+passes through unchanged for the agent to label. Exit codes: 0
+candidates returned, 3 blocked (data unavailable), 5 transport
+failure. No credentials are accepted or needed.
 """
 
 from __future__ import annotations

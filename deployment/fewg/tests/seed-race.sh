@@ -218,7 +218,10 @@ names = [job["name"] for job in jobs]
 for name in ("pop-amma daily disk check", "pooja priest hanuman chant",
              "strategy3-tracker alert check"):
     assert names.count(name) == 1, f"{name}: {names.count(name)} jobs"
-print("cron store OK: one disk check, one chant, one strategy3 alert check")
+tracker = next(job for job in jobs if job["name"] == "strategy3-tracker alert check")
+assert tracker["schedule"]["expr"] == "*/5 * * * *", tracker["schedule"]
+assert tracker["schedule"]["tz"] == "Asia/Kolkata", tracker["schedule"]
+print("cron store OK: one disk check, one chant, one strategy3 alert check (24x7)")
 PY
 }
 
