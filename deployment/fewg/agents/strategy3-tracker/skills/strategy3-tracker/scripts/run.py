@@ -189,6 +189,7 @@ def fetch_sr_levels(expiry, strike, side, pick_fn, quote_fn) -> dict:
     and the position keeps % fallback alerts only.
     """
     empty = {field: None for field in SR_FIELDS}
+    empty["option_sr"] = None
     try:
         pick = pick_fn()
     except (OSError, urllib.error.URLError, json.JSONDecodeError):
@@ -202,6 +203,8 @@ def fetch_sr_levels(expiry, strike, side, pick_fn, quote_fn) -> dict:
                         and candidate.get("side") == side
                         and float(candidate.get("strike", -1)) == float(strike)):
                     levels = {f: _sr_value(candidate.get(f)) for f in SR_FIELDS}
+                    levels["option_sr"] = _option_sr_value(
+                        candidate.get("option_sr"))
                     if any(levels.values()):
                         return levels
     try:
@@ -217,9 +220,34 @@ def fetch_sr_levels(expiry, strike, side, pick_fn, quote_fn) -> dict:
                               "level_name": name.upper(),
                               "premium_estimate": None}
                              if isinstance(value, (int, float)) else None)
+        levels["option_sr"] = _option_sr_value(quote.get("option_sr"))
         if any(levels.values()):
             return levels
     return empty
+
+
+def _option_sr_value(value) -> dict | None:
+    """Sanitize engine option_sr for storage; None if absent/malformed.
+
+    Keeps status/prev_date/prev_ohlc/classic/traditional/confluence
+    numeric leaves only; unavailable status kept with reason so the
+    display can say so honestly instead of inventing levels.
+    """
+    if not isinstance(value, dict):
+        return None
+    if value.get("status") not in (None, "ok"):
+        return {"status": str(value.get("status")),
+                "reason": value.get("reason")}
+    out = {"status": "ok", "prev_date": value.get("prev_date")}
+    for section in ("prev_ohlc", "classic", "traditional"):
+        raw = value.get(section)
+        out[section] = ({k: float(v) for k, v in raw.items()
+                         if isinstance(v, (int, float))
+                         and not isinstance(v, bool)}
+                        if isinstance(raw, dict) else None)
+    conf = value.get("confluence")
+    out["confluence"] = conf if isinstance(conf, dict) else None
+    return out
 
 
 def quote_ltp(position: dict, quote_fn) -> tuple[float | None, dict]:
@@ -324,7 +352,7 @@ def public_position(position: dict) -> dict:
     return {key: position[key] for key in (
         "id", "expiry", "strike", "side", "entry_price", "qty",
         "target1", "target2", "stop_loss", "sr_target1", "sr_target2",
-        "sr_stop_loss", "status", "created_at",
+        "sr_stop_loss", "option_sr", "status", "created_at",
         "closed_at", "alerted") if key in position}
 
 
@@ -386,6 +414,8 @@ def cmd_status(path: Path, quote_fn) -> tuple[int, dict]:
                 "as_of": quote.get("as_of"),
                 "spot": quote.get("spot"),
                 "pivots": quote.get("pivots"),
+                "option_sr": (_option_sr_value(quote.get("option_sr"))
+                              or row.get("option_sr")),
             })
         rows.append(row)
     return 0, {"status": "ok", "open_positions": rows,

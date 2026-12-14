@@ -28,13 +28,18 @@ python3 skills/strategy3-tracker/scripts/run.py --check-alerts
   captures the S/R levels (spot level, level name, premium
   estimate) for that strike from the engine pick/quote when
   available; report both from its JSON, and say plainly when S/R
-  levels were unavailable (null).
+  levels were unavailable (null). Also captures `option_sr`
+  (direct option-premium pivots + confluence) when present;
+  report Option Pivot/R1/R2/S1 beside spot-BS levels, unavailable
+  honestly.
 - `--status` on demand, at any time (24x7): report each open
   position as a table (id, strike, side, expiry, entry, qty, LTP,
   spot, P&L, SR Target1, SR Target2, SR stop-loss, % fallback
   Target1/Target2/stop-loss) from the JSON; SR cells as
   `~<premium_estimate> (spot <level_name> <spot_level>)`, null SR
-  shown as unavailable. If a row's
+  shown as unavailable, plus Dual S/R: option-premium
+  Pivot/R1/R2/S1 from `option_sr.classic` and confluence vs
+  spot-BS (unavailable reason shown, never invented). If a row's
   `market_open` is `false`, label it `Market closed — last
   available data as of <as_of>` and never present it as live. A
   blocked quote is reported as blocked for that position, never

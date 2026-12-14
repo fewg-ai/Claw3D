@@ -235,7 +235,18 @@ class TrackerTest(unittest.TestCase):
         "sr_target2": {"spot_level": 26220.0, "level_name": "R2",
                        "premium_estimate": 60.0},
         "sr_stop_loss": {"spot_level": 26010.0, "level_name": "S1",
-                         "premium_estimate": 22.0}}],
+                         "premium_estimate": 22.0},
+        "option_sr": {"status": "ok", "prev_date": "2026-12-11",
+                      "prev_ohlc": {"open": 30.0, "high": 55.0,
+                                    "low": 20.0, "close": 42.3},
+                      "classic": {"pivot": 42.3, "r1": 64.4, "r2": 81.8,
+                                  "r3": 99.0, "s1": 24.9, "s2": 10.0,
+                                  "s3": 1.0},
+                      "traditional": {"pivot": 42.3, "r1": 64.4,
+                                      "r2": 81.8, "r3": 99.0, "s1": 24.9,
+                                      "s2": 10.0, "s3": 1.0},
+                      "confluence": {"t1": {"diff": 16.4,
+                                            "agreement": "divergent"}}}}],
         "pe_candidates": [], "candidates": []}
 
     def test_add_captures_sr_levels_from_pick(self):
@@ -245,12 +256,15 @@ class TrackerTest(unittest.TestCase):
         pos = out["position"]
         self.assertEqual(pos["sr_target1"]["level_name"], "R1")
         self.assertEqual(pos["sr_target1"]["premium_estimate"], 48.0)
+        self.assertEqual(pos["option_sr"]["classic"]["pivot"], 42.3)
+        self.assertEqual(pos["option_sr"]["classic"]["r1"], 64.4)
         self.assertEqual(pos["target1"], 53.25)  # % fallback kept
 
     def test_add_null_sr_when_unavailable(self):
         code, out = self.invoke(ADD)  # pick {} + quote without pivots
         self.assertEqual(code, 0, out)
         self.assertIsNone(out["position"]["sr_target1"])
+        self.assertIsNone(out["position"]["option_sr"])
         # % fallback alerts still work.
         code, out = self.invoke(["--check-alerts"], quote=self.quote_at(54.0))
         self.assertEqual(out["alerts"][0]["trigger"], "premium_pct")

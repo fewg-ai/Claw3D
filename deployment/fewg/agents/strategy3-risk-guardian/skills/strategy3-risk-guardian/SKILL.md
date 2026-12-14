@@ -20,7 +20,9 @@ the script; blocked quotes stay blocked), fetches headlines from the
 verified feeds below (deduplicated, newest first, 12-hour window by
 default) and global cues (S&P 500, Nikkei, crude, USDINR, India VIX,
 NIFTY) from a keyless quote source. Output is one JSON object with
-`positions`, `headlines`, `sources`, `cues`, `as_of`,
+`positions` (each with `dual_sr`: spot-BS estimates vs
+option-premium pivots, confluence, divergence_warning),
+`headlines`, `sources`, `cues`, `as_of`,
 `publishable:false`, `publication_state:"WITHHELD"`.
 
 Feed verification 2026-12-14: CNBC-TV18 market RSS, Investing.com

@@ -169,5 +169,28 @@ class V2Tests(unittest.TestCase):
         self.assertTrue(any(not e["verified"] for e in events))
 
 
+    def test_dual_sr_divergence_and_unavailable(self):
+        pos = {"sr_target1": {"premium_estimate": 53.10},
+               "sr_target2": {"premium_estimate": 83.87},
+               "sr_stop_loss": {"premium_estimate": 10.37},
+               "option_sr": {"status": "ok",
+                             "classic": {"pivot": 42.30, "r1": 64.40,
+                                         "r2": 81.80, "s1": 24.90},
+                             "confluence": {
+                                 "t1": {"diff": 11.3,
+                                        "agreement": "divergent"},
+                                 "t2": {"diff": 2.07,
+                                        "agreement": "confluent"}}}}
+        dual = run.dual_sr(pos)
+        self.assertEqual(dual["spot_bs"]["t1"], 53.10)
+        self.assertEqual(dual["option_pivot"]["r1"], 64.40)
+        self.assertIn("divergence on T1", dual["divergence_warning"])
+        dual2 = run.dual_sr({"option_sr": {"status": "unavailable",
+                                           "reason": "no_candles"}})
+        self.assertIsNone(dual2["option_pivot"])
+        self.assertEqual(dual2["option_sr_reason"], "no_candles")
+        self.assertIsNone(dual2["divergence_warning"])
+
+
 if __name__ == "__main__":
     sys.exit(unittest.main())
