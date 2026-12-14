@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "as_of": "2026-12-14",
+  "note": "Static versioned calendar. verified=true only for dates checked against official/primary schedules on as_of; tentative/unverified marked, never presented as confirmed. India CPI/GDP release dates omitted (not verified).",
+  "events": [
+    {"date": "2026-12-25", "name": "NSE holiday: Christmas Day", "kind": "holiday", "verified": true, "source": "NSE holiday list via secondary calendars checked 2026-12-14"},
+    {"date": "2027-01-26", "name": "NSE holiday: Republic Day (tentative, official 2027 circular pending)", "kind": "holiday", "verified": false, "source": "secondary calendars; NSE 2027 circular not yet published at check"},
+    {"date": "2027-01-27", "name": "US FOMC rate decision (meeting Jan 26-27, tentative until confirmed)", "kind": "fed", "verified": false, "source": "Federal Reserve revised tentative 2027 schedule via secondary reports checked 2026-12-14"},
+    {"date": "2027-02-05", "name": "RBI MPC decision (meeting Feb 3-5, 2027)", "kind": "rbi", "verified": true, "source": "RBI MPC meeting schedule 2026-2027 (rbi.org.in)"}
+  ]
+}

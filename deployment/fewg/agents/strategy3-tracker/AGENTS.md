@@ -42,8 +42,10 @@ python3 skills/strategy3-tracker/scripts/run.py --check-alerts
 - `--close [id]` when the owner says the position is sold/closed.
   Without an id it closes only a single open position; with several
   open it refuses and lists the ids - relay that and ask which.
-- `--check-alerts` runs automatically every 5 minutes, 24x7, from
-  a zero-AI cron; run it manually only if the owner asks.
+- `--check-alerts` runs automatically every 5 minutes ONLY in
+  the trading window (weekdays 09:15-15:30 IST, holidays gated
+  by engine market_open), from a zero-AI cron; outside it exits
+  quietly market_closed. Run manually only if owner asks.
 
 Every number comes from the script JSON; never compute prices,
 targets or P&L yourself.

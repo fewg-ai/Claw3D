@@ -27,7 +27,10 @@ fields existed keep working unchanged.
 fewg-strike-engine `/strategy3-quote` endpoint and reports LTP and
 P&L = (ltp - entry) * qty. `--close [id]` stops tracking (no id:
 only when exactly one position is open). `--check-alerts` is the
-zero-AI cron form, running every 5 minutes 24x7: it detects the
+zero-AI cron form, running every 5 minutes ONLY in the trading
+window (weekdays 09:15-15:30 IST; cron */5 9-15 Mon-Fri, script
+gates exact window + engine market_open for holidays, quiet
+market_closed outside): it detects the
 first Target1/Target2/stop-loss crossing per position — spot
 crossing the stored S/R level, LTP hitting the S/R premium
 estimate, or LTP hitting the % fallback, whichever first; the
