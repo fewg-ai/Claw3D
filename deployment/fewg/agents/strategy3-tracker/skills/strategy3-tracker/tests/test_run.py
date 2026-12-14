@@ -37,11 +37,11 @@ class TrackerTest(unittest.TestCase):
     def tearDown(self):
         self.env.stop()
 
-    def invoke(self, argv, quote=None, sender=None):
+    def invoke(self, argv, quote=None, sender=None, pick=None):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             code = run.main(
-                argv,
+                argv, pick_fn=pick or (lambda: {}),
                 quote_fn=quote or (lambda expiry, strike, side: {
                     "status": "ok", "expiry": expiry, "strike": strike,
                     "side": side, "ltp": 35.50, "as_of": MARKET_NOW}),
@@ -223,6 +223,82 @@ class TrackerTest(unittest.TestCase):
                                 sender=flaky)
         self.assertEqual(out["alerts"], [])
         self.assertEqual(len(attempts), 2)
+
+    SR_PICK = {"status": "ok", "ce_candidates": [{
+        "strike": 26100, "side": "CE", "expiry": "2026-12-22",
+        "sr_target1": {"spot_level": 26150.0, "level_name": "R1",
+                       "premium_estimate": 48.0},
+        "sr_target2": {"spot_level": 26220.0, "level_name": "R2",
+                       "premium_estimate": 60.0},
+        "sr_stop_loss": {"spot_level": 26010.0, "level_name": "S1",
+                         "premium_estimate": 22.0}}],
+        "pe_candidates": [], "candidates": []}
+
+    def test_add_captures_sr_levels_from_pick(self):
+        code, out = self.invoke(ADD, pick=lambda: json.loads(
+            json.dumps(self.SR_PICK)))
+        self.assertEqual(code, 0, out)
+        pos = out["position"]
+        self.assertEqual(pos["sr_target1"]["level_name"], "R1")
+        self.assertEqual(pos["sr_target1"]["premium_estimate"], 48.0)
+        self.assertEqual(pos["target1"], 53.25)  # % fallback kept
+
+    def test_add_null_sr_when_unavailable(self):
+        code, out = self.invoke(ADD)  # pick {} + quote without pivots
+        self.assertEqual(code, 0, out)
+        self.assertIsNone(out["position"]["sr_target1"])
+        # % fallback alerts still work.
+        code, out = self.invoke(["--check-alerts"], quote=self.quote_at(54.0))
+        self.assertEqual(out["alerts"][0]["trigger"], "premium_pct")
+
+    def test_add_sr_from_quote_pivots_fallback(self):
+        quote = lambda expiry, strike, side: {
+            "status": "ok", "ltp": 35.5, "spot": 26050.0,
+            "pivots": {"r1": 26150.0, "r2": 26220.0, "s1": 26010.0}}
+        code, out = self.invoke(ADD, quote=quote)
+        pos = out["position"]
+        self.assertEqual(pos["sr_target1"],
+                         {"spot_level": 26150.0, "level_name": "R1",
+                          "premium_estimate": None})
+        self.assertEqual(pos["sr_stop_loss"]["level_name"], "S1")
+
+    def test_spot_crossing_alert_names_trigger(self):
+        self.invoke(ADD, pick=lambda: json.loads(json.dumps(self.SR_PICK)))
+        # Premium below every estimate/% level, but spot crosses R1.
+        quote = lambda expiry, strike, side: {
+            "status": "ok", "ltp": 40.0, "spot": 26155.0,
+            "as_of": MARKET_NOW}
+        code, out = self.invoke(["--check-alerts"], quote=quote)
+        self.assertEqual(code, 0, out)
+        alert = out["alerts"][0]
+        self.assertEqual((alert["kind"], alert["trigger"]),
+                         ("target1", "spot_level"))
+        self.assertIn("spot 26155.0 crossed S/R level R1 26150.0",
+                      self.sent[0])
+        code, out = self.invoke(["--check-alerts"], quote=quote)
+        self.assertEqual(out["alerts"], [])  # once only
+
+    def test_sr_premium_estimate_alert(self):
+        self.invoke(ADD, pick=lambda: json.loads(json.dumps(self.SR_PICK)))
+        # LTP 48.5 hits SR estimate 48 before % Target1 53.25.
+        code, out = self.invoke(["--check-alerts"],
+                                quote=self.quote_at(48.5))
+        alert = out["alerts"][0]
+        self.assertEqual((alert["kind"], alert["trigger"]),
+                         ("target1", "sr_premium_estimate"))
+        self.assertIn("S/R premium estimate", self.sent[0])
+
+    def test_legacy_position_without_sr_fields(self):
+        self.invoke(ADD)
+        state = json.loads(Path(self.state).read_text())
+        for field in ("sr_target1", "sr_target2", "sr_stop_loss"):
+            state["positions"][0].pop(field, None)
+        Path(self.state).write_text(json.dumps(state))
+        code, out = self.invoke(["--status"], quote=self.quote_at(40.0))
+        self.assertEqual(code, 0, out)
+        code, out = self.invoke(["--check-alerts"], quote=self.quote_at(24.0))
+        self.assertEqual([(a["kind"], a["trigger"]) for a in out["alerts"]],
+                         [("stop_loss", "premium_pct")])
 
     def test_state_survives_and_is_atomic_json(self):
         self.invoke(ADD)

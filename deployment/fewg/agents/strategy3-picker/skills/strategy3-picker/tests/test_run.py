@@ -32,6 +32,12 @@ ENGINE_OK = {
         "ltp": 35.0, "bid": 34.5, "ask": 35.5, "volume": 123456,
         "oi": 7890, "buy_at": 35.5, "buy_at_source": "ask",
         "target1": 53.25, "target2": 71.0, "stop_loss": 24.85,
+        "sr_target1": {"spot_level": 26150.0, "level_name": "R1",
+                       "premium_estimate": 48.0},
+        "sr_target2": {"spot_level": 26220.0, "level_name": "R2",
+                       "premium_estimate": 60.0},
+        "sr_stop_loss": {"spot_level": 26010.0, "level_name": "S1",
+                         "premium_estimate": 22.0},
         "lot_size": 65,
     }],
     "publishable": False,
@@ -55,7 +61,10 @@ class PickerTest(unittest.TestCase):
         self.assertEqual(candidate["buy_at"], 35.5)
         self.assertIn("65 qty (1 lot)", candidate["how_to_buy"])
         self.assertIn("limit order near the ask 35.5", candidate["how_to_buy"])
-        self.assertIn("Target1 53.25", candidate["how_to_buy"])
+        self.assertIn("SR Target1 ~48.0 (spot R1 26150.0)",
+                      candidate["how_to_buy"])
+        self.assertIn("% fallback Target1 53.25", candidate["how_to_buy"])
+        self.assertEqual(candidate["sr_target2"]["level_name"], "R2")
         self.assertFalse(out["publishable"])
         self.assertEqual(out["publication_state"], "WITHHELD")
         self.assertEqual(out["modelCalls"], 0)
@@ -97,7 +106,11 @@ class PickerTest(unittest.TestCase):
         self.assertEqual(out["caution"], payload["caution"])
         self.assertIn("26100 CE", out["ce_candidates"][0]["how_to_buy"])
         self.assertIn("25400 PE", out["pe_candidates"][0]["how_to_buy"])
-        self.assertIn("Target1 18.3", out["pe_candidates"][0]["how_to_buy"])
+        self.assertIn("% fallback Target1 18.3",
+                      out["pe_candidates"][0]["how_to_buy"])
+        # No SR fields on this candidate: shown honestly, not invented.
+        self.assertIn("SR Target1 S/R unavailable",
+                      out["pe_candidates"][0]["how_to_buy"])
         self.assertFalse(out["publishable"])
 
     def test_empty_side_list_passthrough(self):
@@ -128,6 +141,17 @@ class PickerTest(unittest.TestCase):
         self.assertEqual(code, 5)
         self.assertEqual(out["reason"], "engine_unavailable")
         self.assertFalse(out["publishable"])
+
+    def test_null_sr_passthrough_honest(self):
+        payload = json.loads(json.dumps(ENGINE_OK))
+        for field in ("sr_target1", "sr_target2", "sr_stop_loss"):
+            payload["candidates"][0][field] = None
+        code, out = self.invoke(lambda: (200, payload))
+        self.assertEqual(code, 0, out)
+        candidate = out["candidates"][0]
+        self.assertIsNone(candidate["sr_target1"])
+        self.assertIn("SR stop-loss S/R unavailable", candidate["how_to_buy"])
+        self.assertIn("% fallback Target1 53.25", candidate["how_to_buy"])
 
     def test_how_to_buy_never_invents_missing_fields(self):
         self.assertIsNone(run.how_to_buy({"strike": 26100, "side": "CE"}))

@@ -1156,7 +1156,7 @@ if (mode === "openclaw") {
         id: "strategy3-picker",
         title: "Strategy 3 Picker",
         purpose:
-          "Report on-demand Strategy 3 NIFTY option candidates on both CE and PE sides in the ₹1–40 premium band to the owner: Strike/Buy@/Target1/Target2, how-to-buy, spot S1-S3/R1-R3, preferred side marked with a caution for the other side, computed by the deterministic engine over read-only Dhan data.",
+          "Report on-demand Strategy 3 NIFTY option candidates on both CE and PE sides in the ₹1–40 premium band to the owner: Strike/Buy@/S/R Target1/Target2/stop-loss with premium estimates (% fallback noted), how-to-buy, spot S1-S3/R1-R3, preferred side marked with a caution for the other side, computed by the deterministic engine over read-only Dhan data.",
         soul: "Precise and evidence-first. Numbers in tables exactly as the engine computed them; closed-market data labelled as last available, and a blocked result reported plainly, are good answers.",
         responsibilities: [
           "Run the strategy3-picker skill's approved --now command when the owner asks",
@@ -1182,7 +1182,7 @@ if (mode === "openclaw") {
         responsibilities: [
           "Add only owner-confirmed bought positions via the strategy3-tracker skill",
           "Report status (LTP, P&L, targets) from the script JSON only",
-          "Alert first Target1/Target2/stop-loss crossings via the zero-AI 5-minute checker; never place or imply an order",
+          "Alert first S/R (spot-level or premium-estimate) or % fallback Target1/Target2/stop-loss crossings via the zero-AI 5-minute checker; never place or imply an order",
         ],
         collaborators: ["strategy3-picker", "Fewg team"],
         tools: ["python3 skills/strategy3-tracker/scripts/run.py --add", "python3 skills/strategy3-tracker/scripts/run.py --status", "python3 skills/strategy3-tracker/scripts/run.py --close"],

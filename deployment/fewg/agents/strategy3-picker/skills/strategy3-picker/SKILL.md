@@ -21,9 +21,15 @@ prints one JSON object: `status`, `market_open`, `as_of`, `spot`, `prev_close`,
 `pivots` (pivot, s1-s3, r1-r3), `candidates`, `ce_candidates` and
 `pe_candidates` (each: rank, strike, side,
 expiry, ltp, bid, ask, volume, oi, buy_at, buy_at_source, target1,
-target2, stop_loss, lot_size, plus a script-built `how_to_buy`
+target2, stop_loss (% fallback), `sr_target1` / `sr_target2` /
+`sr_stop_loss` (each `{spot_level, level_name, premium_estimate}`
+or null), lot_size, plus a script-built `how_to_buy`
 line), `publishable:false`, `publication_state:"WITHHELD"`. Present
-both the CE and PE tables (preferred side first, clearly marked),
+both the CE and PE tables (preferred side first, clearly marked)
+with SR Target1/Target2/Stop-loss cells as `~<premium_estimate>
+(spot <level_name> <spot_level>)` (null SR shown honestly as
+unavailable, never invented) and the % fallback targets in a note
+under each table,
 then the `caution` line verbatim; fewer/no qualifiers on a side are
 stated honestly, never padded. It runs
 24x7: outside market hours the engine returns the last available

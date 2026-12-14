@@ -15,14 +15,23 @@ python3 skills/strategy3-tracker/scripts/run.py --close [id]
 python3 skills/strategy3-tracker/scripts/run.py --check-alerts
 ```
 
-`--add` stores an owner-confirmed bought position and computes
-Target1 (+50%), Target2 (+100%) and stop-loss (-30%) in the script.
+`--add` stores an owner-confirmed bought position, computes the %
+fallback Target1 (+50%), Target2 (+100%) and stop-loss (-30%) in
+the script, and captures S/R levels for the strike from the engine
+pick (matching candidate's `sr_target1`/`sr_target2`/`sr_stop_loss`
+with premium estimates), falling back to quote pivots (spot levels,
+premium estimate null); unavailable S/R is stored as null and the
+position keeps % fallback alerts only. Positions stored before S/R
+fields existed keep working unchanged.
 `--status` quotes each open position through the internal
 fewg-strike-engine `/strategy3-quote` endpoint and reports LTP and
 P&L = (ltp - entry) * qty. `--close [id]` stops tracking (no id:
 only when exactly one position is open). `--check-alerts` is the
 zero-AI cron form, running every 5 minutes 24x7: it detects the
-first Target1/Target2/stop-loss crossing per position, records it
+first Target1/Target2/stop-loss crossing per position — spot
+crossing the stored S/R level, LTP hitting the S/R premium
+estimate, or LTP hitting the % fallback, whichever first; the
+alert names which trigger fired — records it
 in state (no repeat spam) and sends it to the Telegram tracker
 topic when the topic ids are configured; on a blocked or
 unavailable quote it alerts nothing, does not crash, and returns
