@@ -189,41 +189,54 @@ reconcile_crons() {
   fi
 
 
-  # Strategy 3 Risk Guardian briefs (owner-approved 2026-12-14):
-  # agentTurn jobs, weekdays IST 07:00 pre-market, every 30 minutes
-  # 09:15-15:30 (15,45 past 9-14 plus a 15:15 close check), 16:00
-  # overnight. Same canonical-store ensure + schedule reconcile +
-  # Plus-profile binding as jega-monitor. Delivery is the isolated
-  # office session; Telegram topic bindings are pending ids.
-  local guardian_name guardian_expr guardian_label guardian_id
-  while IFS='|' read -r guardian_name guardian_expr guardian_label; do
-    guardian_id="$(cron_id_by_name "$guardian_name")"
-    if [ -n "$guardian_id" ]; then
-      "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$guardian_id" \
-        --cron "$guardian_expr" --tz Asia/Kolkata >/dev/null
-      log "$guardian_name cron present; schedule reconciled"
-    else
-      "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
-        --name "$guardian_name" --cron "$guardian_expr" --tz Asia/Kolkata \
-        --agent strategy3-risk-guardian --session isolated \
-        --message "Run the Strategy 3 Risk Guardian $guardian_label check now: execute python3 skills/strategy3-risk-guardian/scripts/run.py --now, then report per AGENTS.md (risk score first with reasons, position table, headline classification table, cues table, unavailable sources). On error, report the detail verbatim and stop. No orders." >/dev/null
-      log "$guardian_name cron created"
-      guardian_id="$(cron_id_by_name "$guardian_name")"
-    fi
-    if [ -n "$guardian_id" ]; then
-      if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$guardian_id" \
-        --model "openai/gpt-6-luna@openai:virtualsanjai@gmail.com" >/dev/null 2>&1; then
-        log "$guardian_name cron bound to ChatGPT Plus profile"
+  # Strategy 3 Risk Guardian hourly update (owner directive
+  # 2026-12-14): ONE agentTurn summary every hour, every day incl.
+  # weekends, no quiet hours. Replaces the weekday
+  # premarket/intraday/close/overnight briefs; legacy jobs are
+  # removed from the canonical store (disabled if remove is
+  # unsupported) so no duplicate guardian turns survive a redeploy.
+  # Same ensure + schedule reconcile + Plus-profile binding as
+  # jega-monitor. Delivery is the isolated office session (mobile
+  # app); Telegram topic bindings are pending ids.
+  local guardian_legacy guardian_legacy_id
+  for guardian_legacy in "strategy3-risk-guardian premarket brief" \
+      "strategy3-risk-guardian intraday check" \
+      "strategy3-risk-guardian close check" \
+      "strategy3-risk-guardian overnight brief"; do
+    guardian_legacy_id="$(cron_id_by_name "$guardian_legacy")"
+    if [ -n "$guardian_legacy_id" ]; then
+      if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron remove \
+          "$guardian_legacy_id" >/dev/null 2>&1; then
+        log "$guardian_legacy legacy cron removed"
       else
-        log "$guardian_name cron account binding deferred (Plus login pending?)"
+        "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron disable \
+          "$guardian_legacy_id" >/dev/null 2>&1 || true
+        log "$guardian_legacy legacy cron disabled (remove unsupported)"
       fi
     fi
-  done <<'GUARDIAN_JOBS'
-strategy3-risk-guardian premarket brief|0 7 * * 1-5|pre-market
-strategy3-risk-guardian intraday check|15,45 9-14 * * 1-5|intraday
-strategy3-risk-guardian close check|15 15 * * 1-5|close
-strategy3-risk-guardian overnight brief|0 16 * * 1-5|overnight-risk
-GUARDIAN_JOBS
+  done
+  local guardian_id
+  guardian_id="$(cron_id_by_name "strategy3-risk-guardian hourly update")"
+  if [ -n "$guardian_id" ]; then
+    "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$guardian_id" \
+      --cron "0 * * * *" --tz Asia/Kolkata >/dev/null
+    log "strategy3-risk-guardian hourly update cron present; schedule reconciled"
+  else
+    "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
+      --name "strategy3-risk-guardian hourly update" --cron "0 * * * *" --tz Asia/Kolkata \
+      --agent strategy3-risk-guardian --session isolated \
+      --message "Run the Strategy 3 Risk Guardian hourly update now: execute python3 skills/strategy3-risk-guardian/scripts/run.py --now, then report per AGENTS.md hourly summary format (what we bought + P&L, market direction, risk score with reasons, positive/negative outlook, top news for the position, unavailable sources). On error, report the detail verbatim and stop. No orders." >/dev/null
+    log "strategy3-risk-guardian hourly update cron created"
+    guardian_id="$(cron_id_by_name "strategy3-risk-guardian hourly update")"
+  fi
+  if [ -n "$guardian_id" ]; then
+    if "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$guardian_id" \
+      --model "openai/gpt-6-luna@openai:virtualsanjai@gmail.com" >/dev/null 2>&1; then
+      log "strategy3-risk-guardian hourly update cron bound to ChatGPT Plus profile"
+    else
+      log "strategy3-risk-guardian hourly update cron account binding deferred (Plus login pending?)"
+    fi
+  fi
 
   # Zero idle tokens: disable the memory-core dreaming promotion job
   # the gateway auto-creates; the disk check stays the only enabled

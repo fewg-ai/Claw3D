@@ -10,7 +10,7 @@ modelled in-process, because they caused the incidents:
   holds whatever it loaded at start (initially a stale snapshot), so a
   seed written while it still runs is overwritten on stop.
 * The gateway imports legacy cron/jobs.json into its own job store at
-  start; `exec ... cron list|add|edit|disable` operate on that store.
+  start; `exec ... cron list|add|edit|disable|remove` operate on that store.
 
 Environment: FAKE_STATE (state dir), FAKE_IMAGE (node image), and
 FAKE_CONFIG_VOLUME / FAKE_WORKSPACE_VOLUME / FAKE_DATA_VOLUME.
@@ -115,6 +115,8 @@ def cron(args):
                       "enabled": True,
                       "schedule": {"kind": "cron", "expr": flag_value(args, "--cron"),
                                    "tz": flag_value(args, "--tz")}})
+    elif action == "remove":
+        store = [j for j in store if j["id"] != args[1]]
     elif action in ("edit", "disable"):
         job = next((j for j in store if j["id"] == args[1]), None)
         if job is None:
