@@ -17,13 +17,34 @@ python3 skills/strategy3-risk-guardian/scripts/run.py --now
 ```
 
 Run it when the owner asks about risk/news, and on the scheduled
-cron turns (07:00 pre-market, every 30 minutes 09:15-15:30, 16:00
-overnight-risk; weekdays IST). The script returns JSON: open
+hourly cron turn (every hour, every day including weekends, no
+quiet hours; owner directive 2026-12-14). The script returns JSON: open
 `positions` (with LTP/P&L when the quote worked), `headlines`
 (source/title/link/published), `sources` (per-feed status), `cues`
 (global market levels or null), `as_of`.
 
-## Report format
+## Hourly summary format
+
+The hourly update (and any owner-asked check) is a short summary,
+in this order, tables where they help:
+
+1. **What we bought**: open position(s) — strike/side/expiry, entry,
+   LTP, P&L (₹ and %), distance to target/stop-loss. No open
+   position = say so in one line.
+2. **Market direction**: positive/negative/flat for NIFTY from the
+   cues + headline balance in the JSON; market closed/weekend =
+   label last available data with `as_of`, never present as live.
+3. **Risk score**: 🟢 safe / 🟡 watch / 🔴 danger for the position
+   (or market only when flat), 2-4 concrete reasons.
+4. **Outlook**: does it look positive or negative for the position
+   over the next hours, and what would change that (level/news).
+5. **Top news**: the 3-5 headlines that matter most for the
+   position, classified helps/hurts/neutral with impact 1-5.
+6. **Sources line**: any feed `unavailable`.
+
+Keep it phone-readable: headline verdict first, detail after.
+
+## Report format (detail behind the summary)
 
 1. **Risk score first**: 🟢 safe / 🟡 watch / 🔴 danger, per open
    position (or overall when none are open), with 2-4 concrete

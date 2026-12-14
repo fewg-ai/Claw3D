@@ -225,10 +225,7 @@ jobs = json.load(open(sys.argv[1]))
 names = [job["name"] for job in jobs]
 for name in ("pop-amma daily disk check", "pooja priest hanuman chant",
              "strategy3-tracker alert check",
-             "strategy3-risk-guardian premarket brief",
-             "strategy3-risk-guardian intraday check",
-             "strategy3-risk-guardian close check",
-             "strategy3-risk-guardian overnight brief"):
+             "strategy3-risk-guardian hourly update"):
     assert names.count(name) == 1, f"{name}: {names.count(name)} jobs"
 tracker = next(job for job in jobs if job["name"] == "strategy3-tracker alert check")
 assert tracker["schedule"]["expr"] == "*/5 * * * *", tracker["schedule"]
@@ -236,11 +233,8 @@ assert tracker["schedule"]["tz"] == "Asia/Kolkata", tracker["schedule"]
 guardian = {job["name"]: job["schedule"]["expr"] for job in jobs
             if job["name"].startswith("strategy3-risk-guardian")}
 assert guardian == {
-    "strategy3-risk-guardian premarket brief": "0 7 * * 1-5",
-    "strategy3-risk-guardian intraday check": "15,45 9-14 * * 1-5",
-    "strategy3-risk-guardian close check": "15 15 * * 1-5",
-    "strategy3-risk-guardian overnight brief": "0 16 * * 1-5"}, guardian
-print("cron store OK: one disk check, one chant, one strategy3 alert check (24x7), four risk-guardian briefs")
+    "strategy3-risk-guardian hourly update": "0 * * * *"}, guardian
+print("cron store OK: one disk check, one chant, one strategy3 alert check (24x7), one hourly risk-guardian update")
 PY
 }
 

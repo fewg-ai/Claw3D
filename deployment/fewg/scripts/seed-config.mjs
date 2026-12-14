@@ -923,38 +923,40 @@ if (mode === "openclaw") {
     },
     delivery: { mode: "none" },
   };
-  // Strategy 3 Risk Guardian (owner-approved 2026-12-14): agentTurn
-  // briefs classifying script-fetched headlines/cues for risk to the
-  // tracker open positions. Weekdays IST: 07:00 pre-market, every 30
-  // minutes 09:15-15:30 (two exprs: 15,45 past 9-14 plus 15:15 close
-  // check, so no 15:45 run), 16:00 overnight risk. Delivery is the
-  // isolated office session like jega-monitor; Telegram topic
-  // bindings are pending ids, so no Telegram delivery is seeded.
-  // seed-lib.sh reconcile_crons ensures the same jobs by name in the
-  // canonical store and reconciles schedules on redeploy.
-  const guardianMessage = (label) =>
-    `Run the Strategy 3 Risk Guardian ${label} check now: execute ` +
+  // Strategy 3 Risk Guardian (owner-approved 2026-12-14): ONE hourly
+  // agentTurn summary, every hour every day incl. weekends, no quiet
+  // hours (owner directive 2026-12-14, replacing the earlier weekday
+  // premarket/intraday/close/overnight briefs). Summary: what we
+  // bought + P&L, market direction, risk score, positive/negative
+  // outlook, top news for the position. Delivery is the isolated
+  // office session (visible in the mobile app) like jega-monitor;
+  // Telegram topic bindings are pending ids. seed-lib.sh
+  // reconcile_crons ensures the same job by name in the canonical
+  // store, removes/disables the legacy guardian jobs, and reconciles
+  // the schedule on redeploy.
+  const guardianMessage =
+    "Run the Strategy 3 Risk Guardian hourly update now: execute " +
     "`python3 skills/strategy3-risk-guardian/scripts/run.py --now`, then report per " +
-    "AGENTS.md (risk score first with reasons, position table, headline " +
-    "classification table, cues table, unavailable sources). On error, " +
+    "AGENTS.md hourly summary format (what we bought + P&L, market " +
+    "direction, risk score with reasons, positive/negative outlook, " +
+    "top news for the position, unavailable sources). On error, " +
     "report the detail verbatim and stop. No orders.";
-  const guardianJobs = [
-    ["strategy3-risk-guardian-premarket", "strategy3-risk-guardian premarket brief",
-     "0 7 * * 1-5", "pre-market"],
-    ["strategy3-risk-guardian-intraday", "strategy3-risk-guardian intraday check",
-     "15,45 9-14 * * 1-5", "intraday"],
-    ["strategy3-risk-guardian-close", "strategy3-risk-guardian close check",
-     "15 15 * * 1-5", "close"],
-    ["strategy3-risk-guardian-overnight", "strategy3-risk-guardian overnight brief",
-     "0 16 * * 1-5", "overnight-risk"],
-  ].map(([id, name, expr, label]) => ({
-    id, name, enabled: true, agentId: "strategy3-risk-guardian",
+  const guardianJobs = [{
+    id: "strategy3-risk-guardian-hourly",
+    name: "strategy3-risk-guardian hourly update",
+    enabled: true, agentId: "strategy3-risk-guardian",
     createdAtMs: nowMs, updatedAtMs: nowMs, state: {},
-    schedule: { kind: "cron", expr, tz: "Asia/Kolkata" },
+    schedule: { kind: "cron", expr: "0 * * * *", tz: "Asia/Kolkata" },
     sessionTarget: "isolated", wakeMode: "now",
-    payload: { kind: "agentTurn", message: guardianMessage(label) },
-  }));
-  const guardianIds = guardianJobs.map((j) => j.id);
+    payload: { kind: "agentTurn", message: guardianMessage },
+  }];
+  // Legacy weekday-brief job ids (pre-hourly): filtered out of the
+  // seeded store so a redeploy cannot leave duplicate guardian turns.
+  const guardianLegacyIds = [
+    "strategy3-risk-guardian-premarket", "strategy3-risk-guardian-intraday",
+    "strategy3-risk-guardian-close", "strategy3-risk-guardian-overnight",
+  ];
+  const guardianIds = [...guardianJobs.map((j) => j.id), ...guardianLegacyIds];
   cron.jobs = [
     ...jobs.filter((j) => j.id !== jobId && j.id !== jegaJobId && j.id !== trackerJobId &&
       !guardianIds.includes(j.id)),

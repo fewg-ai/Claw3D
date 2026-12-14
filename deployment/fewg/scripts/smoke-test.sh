@@ -429,23 +429,28 @@ assert expr == "*/5 * * * *", schedule
 else
   fail "strategy3-tracker alert cron schedule is not 24x7 (expected */5 * * * *)"
 fi
-# Risk Guardian briefs: exactly one each, weekday IST schedules.
+# Risk Guardian: exactly one hourly update cron (every hour, every
+# day), and no enabled legacy weekday-brief jobs.
 if printf '%s' "$chant_cron" | python3 -c '
 import json, sys
 doc = json.load(sys.stdin)
 jobs = doc.get("jobs", doc) if isinstance(doc, dict) else doc
-want = {"strategy3-risk-guardian premarket brief": "0 7 * * 1-5",
-        "strategy3-risk-guardian intraday check": "15,45 9-14 * * 1-5",
-        "strategy3-risk-guardian close check": "15 15 * * 1-5",
-        "strategy3-risk-guardian overnight brief": "0 16 * * 1-5"}
+want = {"strategy3-risk-guardian hourly update": "0 * * * *"}
 for name, expr in want.items():
     found = [j for j in jobs if isinstance(j, dict) and j.get("name") == name]
     assert len(found) == 1, (name, len(found))
     schedule = found[0].get("schedule") or {}
     got = schedule.get("expr") if isinstance(schedule, dict) else schedule
     assert got == expr, (name, schedule)
+legacy = {"strategy3-risk-guardian premarket brief",
+          "strategy3-risk-guardian intraday check",
+          "strategy3-risk-guardian close check",
+          "strategy3-risk-guardian overnight brief"}
+enabled_legacy = [j for j in jobs if isinstance(j, dict)
+                  and j.get("name") in legacy and j.get("enabled", True)]
+assert not enabled_legacy, enabled_legacy
 '; then
-  pass "exactly one strategy3-risk-guardian premarket/intraday/close/overnight cron, weekday IST schedules"
+  pass "exactly one strategy3-risk-guardian hourly update cron (0 * * * * IST), no enabled legacy briefs"
 else
   fail "strategy3-risk-guardian crons missing, duplicated or mis-scheduled"
 fi
