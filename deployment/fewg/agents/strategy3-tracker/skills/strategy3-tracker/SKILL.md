@@ -21,7 +21,10 @@ the script, and captures S/R levels for the strike from the engine
 pick (matching candidate's `sr_target1`/`sr_target2`/`sr_stop_loss`
 with premium estimates), falling back to quote pivots (spot levels,
 premium estimate null); unavailable S/R is stored as null and the
-position keeps % fallback alerts only. Positions stored before S/R
+position keeps % fallback alerts only. `option_sr` captured
+alongside (sanitized classic/traditional/confluence or unavailable
+reason), shown in add/status; status refreshes it from quote when
+present. Positions stored before S/R
 fields existed keep working unchanged.
 `--status` quotes each open position through the internal
 fewg-strike-engine `/strategy3-quote` endpoint and reports LTP and

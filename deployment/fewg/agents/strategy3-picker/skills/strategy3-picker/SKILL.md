@@ -30,6 +30,9 @@ with SR Target1/Target2/Stop-loss cells as `~<premium_estimate>
 (spot <level_name> <spot_level>)` (null SR shown honestly as
 unavailable, never invented) and the % fallback targets in a note
 under each table,
+plus per-candidate `option_sr` (direct option-premium pivots
+classic/traditional + confluence vs spot-BS, or unavailable
+reason) and script-built `option_sr_summary` shown verbatim,
 then the `caution` line verbatim; fewer/no qualifiers on a side are
 stated honestly, never padded. It runs
 24x7: outside market hours the engine returns the last available

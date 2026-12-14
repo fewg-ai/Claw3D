@@ -49,6 +49,47 @@ def post_pick(engine_url: str = ENGINE_URL) -> tuple[int, dict]:
         return exc.code, json.loads(exc.read().decode("utf-8"))
 
 
+def _num(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def option_sr_summary(candidate: dict) -> str:
+    """Dual S/R display line from engine option_sr; honest if unavailable.
+
+    Engine contract: option_sr {status, prev_date, prev_ohlc,
+    classic{pivot,r1,r2,r3,s1,s2,s3}, traditional{...},
+    confluence{t1/t2/sl diff/agreement}} or unavailable reason.
+    Confluence entry shapes tolerated: {diff, agreement} per level
+    under t1/target1, t2/target2, sl/stop_loss keys.
+    """
+    osr = candidate.get("option_sr")
+    if not isinstance(osr, dict) or osr.get("status") not in (None, "ok"):
+        reason = osr.get("reason") if isinstance(osr, dict) else None
+        return f"Option S/R unavailable ({reason})" if reason else "Option S/R unavailable"
+    classic = osr.get("classic") if isinstance(osr.get("classic"), dict) else {}
+    vals = {k: _num(classic.get(k)) for k in ("pivot", "r1", "r2", "s1")}
+    if any(v is None for v in vals.values()):
+        return "Option S/R unavailable"
+    line = (f"Option Pivot {vals['pivot']}, Option R1 {vals['r1']}, "
+            f"Option R2 {vals['r2']}, Option S1 {vals['s1']}")
+    if osr.get("prev_date"):
+        line += f" (prev {osr['prev_date']})"
+    conf = osr.get("confluence") if isinstance(osr.get("confluence"), dict) else {}
+    parts = []
+    for label, keys in (("T1", ("t1", "target1")), ("T2", ("t2", "target2")),
+                        ("SL", ("sl", "stop_loss"))):
+        entry = next((conf[k] for k in keys if isinstance(conf.get(k), dict)), None)
+        if entry:
+            diff, agree = _num(entry.get("diff")), entry.get("agreement")
+            bits = [b for b in (f"diff {diff}" if diff is not None else None,
+                                str(agree) if agree is not None else None) if b]
+            if bits:
+                parts.append(f"{label} {' '.join(bits)}")
+    if parts:
+        line += "; confluence vs spot-BS: " + ", ".join(parts)
+    return line
+
+
 def how_to_buy(candidate: dict) -> str | None:
     """One manual-order instruction line, built only from candidate fields.
 
@@ -71,7 +112,8 @@ def how_to_buy(candidate: dict) -> str | None:
         f"{candidate['side']} expiry {candidate['expiry']}: place a limit order "
         f"near the ask {candidate['ask']} (Buy@ {candidate['buy_at']}); "
         f"{sr('sr_target1', 'SR Target1')}, {sr('sr_target2', 'SR Target2')}, "
-        f"{sr('sr_stop_loss', 'SR stop-loss')}; % fallback Target1 "
+        f"{sr('sr_stop_loss', 'SR stop-loss')}; "
+        f"{option_sr_summary(candidate)}; % fallback Target1 "
         f"{candidate['target1']}, Target2 {candidate['target2']}, "
         f"stop-loss {candidate['stop_loss']}. Place it manually in your broker "
         f"app; this agent places no order."
@@ -98,6 +140,7 @@ def enrich(result: dict) -> dict:
                 if isinstance(candidate, dict):
                     candidate = dict(candidate)
                     candidate["how_to_buy"] = how_to_buy(candidate)
+                    candidate["option_sr_summary"] = option_sr_summary(candidate)
                 enriched.append(candidate)
             result[key] = enriched
     result["modelCalls"] = 0

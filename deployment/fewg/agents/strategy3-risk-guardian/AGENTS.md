@@ -55,6 +55,10 @@ Keep it phone-readable: headline verdict first, detail after.
    position (or overall when none are open), with 2-4 concrete
    reasons tied to specific headlines/cues below.
 2. **Position table** (when positions exist): strike, side, expiry,
+   plus Dual S/R per position from `dual_sr`: spot-BS T1/T2/SL vs
+   option-premium Pivot/R1/R2/S1, confluence, and
+   `divergence_warning` verbatim when present (option S/R
+   unavailable stated with reason).
    entry, LTP, P&L, S/R stop-loss and % stop-loss from the JSON.
    Blocked quote = say blocked, never estimate. `market_open:false`
    = label `Market closed — last available data as of <as_of>`.

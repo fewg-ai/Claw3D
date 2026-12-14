@@ -153,6 +153,32 @@ class PickerTest(unittest.TestCase):
         self.assertIn("SR stop-loss S/R unavailable", candidate["how_to_buy"])
         self.assertIn("% fallback Target1 53.25", candidate["how_to_buy"])
 
+    def test_option_sr_dual_display_and_unavailable(self):
+        payload = json.loads(json.dumps(ENGINE_OK))
+        payload["candidates"][0]["option_sr"] = {
+            "status": "ok", "prev_date": "2026-12-11",
+            "prev_ohlc": {"open": 30.0, "high": 55.0, "low": 20.0,
+                          "close": 42.3},
+            "classic": {"pivot": 42.30, "r1": 64.40, "r2": 81.80,
+                        "r3": 99.0, "s1": 24.90, "s2": 10.0, "s3": 1.0},
+            "traditional": {"pivot": 42.30, "r1": 64.40, "r2": 81.80,
+                            "r3": 99.0, "s1": 24.90, "s2": 10.0, "s3": 1.0},
+            "confluence": {"t1": {"diff": 11.3, "agreement": "divergent"},
+                           "t2": {"diff": 1.93, "agreement": "confluent"},
+                           "sl": {"diff": 14.53, "agreement": "divergent"}}}
+        code, out = self.invoke(lambda: (200, payload))
+        self.assertEqual(code, 0, out)
+        cand = out["candidates"][0]
+        self.assertIn("Option Pivot 42.3", cand["option_sr_summary"])
+        self.assertIn("Option R1 64.4", cand["how_to_buy"])
+        self.assertIn("T1 diff 11.3 divergent", cand["option_sr_summary"])
+        # unavailable honest
+        payload["candidates"][0]["option_sr"] = {
+            "status": "unavailable", "reason": "prev_day_candles_missing"}
+        code, out = self.invoke(lambda: (200, payload))
+        self.assertIn("Option S/R unavailable (prev_day_candles_missing)",
+                      out["candidates"][0]["option_sr_summary"])
+
     def test_how_to_buy_never_invents_missing_fields(self):
         self.assertIsNone(run.how_to_buy({"strike": 26100, "side": "CE"}))
 

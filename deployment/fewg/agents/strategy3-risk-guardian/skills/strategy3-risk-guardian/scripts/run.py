@@ -95,7 +95,7 @@ def open_positions(path: Path) -> list[dict]:
         raise ValueError("tracker state file is malformed")
     keys = ("id", "expiry", "strike", "side", "entry_price", "qty",
             "target1", "target2", "stop_loss", "sr_target1", "sr_target2",
-            "sr_stop_loss", "status", "created_at")
+            "sr_stop_loss", "option_sr", "status", "created_at")
     return [{k: p[k] for k in keys if k in p}
             for p in state["positions"] if p.get("status") == "open"]
 
@@ -262,6 +262,48 @@ def post_quote(expiry, strike, side) -> dict:
         return json.loads(exc.read().decode("utf-8"))
 
 
+def dual_sr(position: dict) -> dict:
+    """Both S/R methods for a position + divergence warning.
+
+    Spot-BS estimates from stored sr_* premium_estimate; direct
+    option-premium pivots from option_sr.classic. Divergence when
+    engine confluence agreement says divergent/disagree/false on
+    any level; unavailable option_sr stated honestly.
+    """
+    def est(field):
+        v = position.get(field)
+        return v.get("premium_estimate") if isinstance(v, dict) else None
+    osr = position.get("option_sr")
+    classic = osr.get("classic") if isinstance(osr, dict) else None
+    available = isinstance(classic, dict) and osr.get("status") in (None, "ok")
+    divergent = []
+    conf = osr.get("confluence") if isinstance(osr, dict) else None
+    if isinstance(conf, dict):
+        for label, keys in (("T1", ("t1", "target1")), ("T2", ("t2", "target2")),
+                            ("SL", ("sl", "stop_loss"))):
+            entry = next((conf[k] for k in keys
+                          if isinstance(conf.get(k), dict)), None)
+            if entry and entry.get("agreement") in (
+                    "divergent", "divergence", "disagree", False):
+                divergent.append(label)
+    return {
+        "spot_bs": {"t1": est("sr_target1"), "t2": est("sr_target2"),
+                    "sl": est("sr_stop_loss")},
+        "option_pivot": ({k: classic.get(k)
+                          for k in ("pivot", "r1", "r2", "s1")}
+                         if available else None),
+        "option_sr_status": (osr.get("status") if isinstance(osr, dict)
+                             else "unavailable"),
+        "option_sr_reason": (osr.get("reason") if isinstance(osr, dict)
+                             else None),
+        "confluence": conf if isinstance(conf, dict) else None,
+        "divergence_warning": (
+            f"Dual S/R divergence on {', '.join(divergent)}: option-premium "
+            f"pivots disagree with spot-BS estimates; treat targets with "
+            f"caution" if divergent else None),
+    }
+
+
 def enrich_positions(positions: list[dict]) -> list[dict]:
     for position in positions:
         try:
@@ -278,6 +320,9 @@ def enrich_positions(positions: list[dict]) -> list[dict]:
                            if isinstance(ltp, (int, float)) else None)
         if position["quote_status"] == "blocked":
             position["quote_reason"] = quote.get("reason")
+        if isinstance(quote.get("option_sr"), dict):
+            position["option_sr"] = quote["option_sr"]
+        position["dual_sr"] = dual_sr(position)
     return positions
 
 

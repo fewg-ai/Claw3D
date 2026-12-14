@@ -51,6 +51,11 @@ From the returned JSON, report:
    the % fallback per candidate: `target1` (+50%), `target2`
    (+100%), `stop_loss` (-30%).
 
+   Under each table add a Dual S/R line per candidate from
+   `option_sr_summary` verbatim: Option Pivot/R1/R2/S1 (direct
+   option-premium pivots from prev-day contract OHLC) plus
+   confluence/divergence vs spot-BS T1/T2/SL. `Option S/R
+   unavailable` shown honestly with reason; never invent.
    If a side has fewer than 3 qualifiers, show only those and say
    how many qualified; if a side has none, say so plainly for that
    side. Never pad either table.
