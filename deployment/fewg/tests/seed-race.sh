@@ -40,6 +40,8 @@ OPENCLAW_GATEWAY_TOKEN="seedrace-$(rand 24)"
 STUDIO_ACCESS_TOKEN="seedrace-$(rand 24)"
 export OPENCLAW_GATEWAY_TOKEN STUDIO_ACCESS_TOKEN
 export FEWG_TELEGRAM_ALLOW_FROM="tg:111111111, 222222222,tg:111111111" FEWG_BACKTEST_OFFICE=1
+export FEWG_TELEGRAM_STRATEGY3_GROUP_ID="-1001234567890"
+export FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID="12" FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID="34"
 
 export FAKE_STATE="$work/state" FAKE_IMAGE="$image" SEEDRACE_DIR="$here"
 export FAKE_CONFIG_VOLUME="$vol_config" FAKE_WORKSPACE_VOLUME="$vol_workspace" FAKE_DATA_VOLUME="$vol_data"
@@ -134,6 +136,68 @@ for (const id of ["strike-checker", "strike-improver", "technical-evaluator"]) {
   assert.deepEqual(entries[id].tools.alsoAllow, ["exec", "process", "session_status"], id + " tools");
 }
 assert.deepEqual(entries["technical-evaluator"].skills, ["technical-evaluate"]);
+// Strategy 3 agents: narrow registration, exact approvals, topic
+// bindings, owner-only group config, roster roles, seeded workspaces.
+const plan = JSON.parse(s.office["ws://fewg-openclaw:18789"].companyPlanJson);
+const roleIds = plan.roles.map((r) => r.id);
+for (const [id, skill] of [["strategy3-picker", "strategy3-picker"],
+                           ["strategy3-tracker", "strategy3-tracker"]]) {
+  const e = entries[id];
+  assert.ok(e, id + " not seeded");
+  assert.equal(e.workspace, "/home/node/.openclaw/workspace-" + id);
+  assert.equal(e.agentDir, "/home/node/.openclaw/agents/" + id + "/agent");
+  assert.equal(e.model.primary, "openai/gpt-6-luna", id + " model");
+  assert.deepEqual(e.tools.alsoAllow, ["exec", "process", "session_status"], id + " tools");
+  assert.deepEqual(e.tools.exec,
+    { security: "allowlist", ask: "on-miss", host: "gateway" }, id + " exec");
+  assert.deepEqual(e.skills, [skill], id + " skills");
+  assert.ok(roleIds.includes(id), id + " roster role missing");
+  for (const f of ["AGENTS.md", "IDENTITY.md", "SOUL.md",
+                   "skills/" + skill + "/SKILL.md", "skills/" + skill + "/scripts/run.py"]) {
+    assert.ok(fs.existsSync("/home/node/.openclaw/workspace-" + id + "/" + f),
+      id + " workspace missing " + f);
+  }
+}
+assert.ok(s.office["ws://fewg-openclaw:18789"].companyRoleTitles
+  .includes("Strategy 3 Picker"), "picker title missing");
+assert.ok(s.office["ws://fewg-openclaw:18789"].companyRoleTitles
+  .includes("Strategy 3 Tracker"), "tracker title missing");
+const approvals = read("/home/node/.openclaw/exec-approvals.json");
+assert.deepEqual(approvals.agents["strategy3-picker"], {
+  security: "allowlist", ask: "on-miss",
+  allowlist: [{ pattern: "python3",
+    argPattern: "^skills/strategy3-picker/scripts/run\\.py --now$" }],
+});
+assert.deepEqual(approvals.agents["strategy3-tracker"], {
+  security: "allowlist", ask: "on-miss",
+  allowlist: [
+    { pattern: "python3", argPattern: "^skills/strategy3-tracker/scripts/run\\.py --add [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]+ (CE|PE) [0-9]+(\\.[0-9]{1,2})? [0-9]+$" },
+    { pattern: "python3", argPattern: "^skills/strategy3-tracker/scripts/run\\.py --status$" },
+    { pattern: "python3", argPattern: "^skills/strategy3-tracker/scripts/run\\.py --close( [0-9]+)?$" },
+    { pattern: "python3", argPattern: "^skills/strategy3-tracker/scripts/run\\.py --check-alerts$" },
+  ],
+});
+const bindings = JSON.parse(raw).bindings || [];
+assert.deepEqual(
+  bindings.filter((b) => b.agentId.startsWith("strategy3-")),
+  [
+    { agentId: "strategy3-picker",
+      match: { channel: "telegram", peer: { kind: "group", id: "-1001234567890:topic:12" } } },
+    { agentId: "strategy3-tracker",
+      match: { channel: "telegram", peer: { kind: "group", id: "-1001234567890:topic:34" } } },
+  ], "strategy3 topic bindings");
+assert.equal(t.groupPolicy, "allowlist", "group policy must stay allowlist");
+assert.deepEqual(t.groupAllowFrom, ["tg:111111111", "222222222"], "groupAllowFrom owner only");
+assert.ok(!("*" in (t.groups || {})), "wildcard group entry seeded");
+const group = t.groups["-1001234567890"];
+assert.ok(group, "strategy3 group config missing");
+assert.equal(group.requireMention, false);
+assert.equal(group.groupPolicy, "allowlist");
+assert.deepEqual(group.allowFrom, ["tg:111111111", "222222222"]);
+assert.deepEqual(group.topics["12"],
+  { requireMention: false, allowFrom: ["tg:111111111", "222222222"] });
+assert.deepEqual(group.topics["34"],
+  { requireMention: false, allowFrom: ["tg:111111111", "222222222"] });
 console.log("seeded state OK");'
   # Schema-check the seeded channel and agent sections with the pinned
   # gateway (agents covers the Picker's subagents spawn grant).
@@ -141,7 +205,7 @@ console.log("seeded state OK");'
 const fs = require(\"fs\");
 const c = JSON.parse(fs.readFileSync(\"/home/node/.openclaw/openclaw.json\", \"utf8\"));
 fs.writeFileSync(\"/tmp/channels.json\", JSON.stringify({ channels: c.channels }));
-fs.writeFileSync(\"/tmp/agents.json\", JSON.stringify({ agents: c.agents }));" &&
+fs.writeFileSync(\"/tmp/agents.json\", JSON.stringify({ agents: c.agents, bindings: c.bindings }));" &&
     OPENCLAW_CONFIG_PATH=/tmp/channels.json node openclaw.mjs config validate >/dev/null ||
     { echo "seeded Telegram channel config rejected by the pinned gateway schema" >&2; exit 1; }
     OPENCLAW_CONFIG_PATH=/tmp/agents.json node openclaw.mjs config validate >/dev/null ||
@@ -151,9 +215,10 @@ fs.writeFileSync(\"/tmp/agents.json\", JSON.stringify({ agents: c.agents }));" &
 import json, sys
 jobs = json.load(open(sys.argv[1]))
 names = [job["name"] for job in jobs]
-for name in ("pop-amma daily disk check", "pooja priest hanuman chant"):
+for name in ("pop-amma daily disk check", "pooja priest hanuman chant",
+             "strategy3-tracker alert check"):
     assert names.count(name) == 1, f"{name}: {names.count(name)} jobs"
-print("cron store OK: one disk check, one chant")
+print("cron store OK: one disk check, one chant, one strategy3 alert check")
 PY
 }
 
@@ -161,6 +226,10 @@ log "deploy 1 (stale Studio running, inline Telegram token, open access)"
 reset_volumes
 deploy_run "$lib" "$work/deploy1.log" || { cat "$work/deploy1.log"; check "first deploy failed"; }
 assert_seeded
+# Tracker state written at runtime must survive the next deploy's seed
+# copy (copyTree never deletes extra workspace files).
+as_node --entrypoint sh "$image" -c \
+  'printf "{\"sentinel\":true}\n" > /home/node/.openclaw/workspace-strategy3-tracker/strategy3-tracker-state.json'
 state_digest >"$work/digest1"
 
 log "deploy 2 (unchanged release)"
@@ -173,6 +242,25 @@ log "second deploy is byte-identical"
 if grep -qF -e "$managed_token" -e "$inline_token" "$work"/deploy*.log; then
   check "a Telegram token appeared in deploy output"
 fi
+
+log "strategy3 topic ids unset: no bindings seeded, agents still seeded"
+saved_group="$FEWG_TELEGRAM_STRATEGY3_GROUP_ID"
+saved_picker="$FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID"
+saved_tracker="$FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID"
+unset FEWG_TELEGRAM_STRATEGY3_GROUP_ID FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID \
+  FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID
+deploy_run "$lib" "$work/deploy-unset.log" || { cat "$work/deploy-unset.log"; check "deploy without strategy3 ids failed"; }
+grep -q "no bindings seeded" "$work/deploy-unset.log" || { cat "$work/deploy-unset.log"; check "unset strategy3 ids not logged"; }
+as_node --entrypoint node "$image" -e '
+const c = JSON.parse(require("fs").readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
+const left = (c.bindings || []).filter((b) => b.agentId.startsWith("strategy3-"));
+if (left.length) throw new Error("strategy3 bindings seeded without ids: " + JSON.stringify(left));
+if (!c.agents.entries["strategy3-picker"] || !c.agents.entries["strategy3-tracker"]) {
+  throw new Error("strategy3 agents lost when topic ids unset");
+}'
+export FEWG_TELEGRAM_STRATEGY3_GROUP_ID="$saved_group"
+export FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID="$saved_picker"
+export FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID="$saved_tracker"
 
 log "withdraw the Telegram secret"
 rm "$DEPLOY_DIR/secrets/telegram-bot-token"
@@ -213,4 +301,4 @@ process.exit(s.officeFloors?.production ? 0 : 1);'; then
 fi
 log "mutant lost the production floor as expected"
 
-log "PASS: seed race, idempotent redeploy, single crons, Telegram GitOps seed, evaluator spawn grant"
+log "PASS: seed race, idempotent redeploy, single crons, Telegram GitOps seed, evaluator spawn grant, strategy3 agents/bindings/state"

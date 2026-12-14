@@ -58,6 +58,11 @@ jobs:
           bash deployment/fewg/backtest/tests/gateway-image.sh
           bash deployment/fewg/backtest/tests/gateway-chat.sh
 
+      - name: Strategy 3 agent script unit tests (fixture quotes, no network)
+        run: |
+          python3 -B deployment/fewg/agents/strategy3-picker/skills/strategy3-picker/tests/test_run.py
+          python3 -B deployment/fewg/agents/strategy3-tracker/skills/strategy3-tracker/tests/test_run.py
+
       - name: Deploy seed regression (cron reconciliation, Studio seed race, Telegram GitOps)
         run: |
           python3 -B deployment/fewg/tests/test_cron_id.py

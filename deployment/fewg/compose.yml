@@ -162,6 +162,15 @@ services:
       # FEWG_GEMINI_API_KEY production secret or the VM
       # secrets/gemini.env file. No agent currently needs it.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Strategy 3 Telegram forum topics (optional; empty = no topic
+      # bindings seeded, agents work in the office). The seed reads
+      # these from the deploy environment (seed-lib.sh passthrough);
+      # the gateway runtime needs them so the strategy3-tracker
+      # alert checker can send to the tracker topic. Ids only, never
+      # the bot token (that stays in the managed token file).
+      FEWG_TELEGRAM_STRATEGY3_GROUP_ID: ${FEWG_TELEGRAM_STRATEGY3_GROUP_ID:-}
+      FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID: ${FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID:-}
+      FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID: ${FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID:-}
     volumes:
       - openclaw-config:/home/node/.openclaw
       - openclaw-workspace:/home/node/.openclaw/workspace

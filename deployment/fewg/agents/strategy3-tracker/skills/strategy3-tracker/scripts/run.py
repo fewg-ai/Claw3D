@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""Deterministic Strategy 3 position tracker (zero model tokens).
+
+The owner confirms a manually bought NIFTY option position; this
+script stores it, quotes it through the internal fewg-strike-engine
+/strategy3-quote endpoint (read-only Dhan data, dhan_readonly), and
+detects Target1 (+50%), Target2 (+100%) and stop-loss (-30%)
+crossings. All maths (targets, stop-loss, P&L) is computed here;
+the model never estimates a price. No order is ever placed.
+
+Usage (from the agent workspace):
+  python3 skills/strategy3-tracker/scripts/run.py --add <expiry> <strike> <side> <entry_price> <qty>
+  python3 skills/strategy3-tracker/scripts/run.py --status
+  python3 skills/strategy3-tracker/scripts/run.py --close [id]
+  python3 skills/strategy3-tracker/scripts/run.py --check-alerts
+
+State: one JSON file in the agent workspace
+(strategy3-tracker-state.json, override STRATEGY3_TRACKER_STATE).
+The deploy seed copies agent files over the workspace without
+deleting extra files, so the state file survives redeploys. Writes
+are atomic (temp file + os.replace) under an advisory file lock.
+
+Alerts: --check-alerts runs from a zero-AI gateway command cron
+every 5 minutes in market hours. A first crossing is recorded in
+state and, when the Telegram group/topic ids are configured in the
+environment, sent to the tracker topic via the Telegram Bot API
+(token read from the managed token file, never printed or logged).
+With ids unset the alert is recorded in state and returned in JSON
+only. A failed send is retried on later checks (max 3 attempts);
+a delivered or unconfigured alert never repeats.
+
+Exit codes: 0 ok, 3 structured error/blocked. Output is always one
+JSON object. Test hooks (never set in production):
+STRATEGY3_QUOTE_STUB_JSON, STRATEGY3_NOW_ISO.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+from datetime import datetime, time, timedelta, timezone
+from pathlib import Path
+
+ENGINE_URL = os.environ.get("FEWG_STRIKE_ENGINE_URL", "http://fewg-strike-engine:8080")
+IST = timezone(timedelta(hours=5, minutes=30), "Asia/Kolkata")
+MARKET_OPEN = time(9, 15)
+MARKET_CLOSE = time(15, 30)
+MAX_SEND_ATTEMPTS = 3
+DEFAULT_TOKEN_FILE = "/home/node/.openclaw/fewg-secrets/telegram-bot-token"
+_TIMEOUT_SECONDS = 15
+
+
+def state_path() -> Path:
+    override = os.environ.get("STRATEGY3_TRACKER_STATE")
+    if override:
+        return Path(override)
+    # scripts/run.py -> skill dir -> skills/ -> agent workspace root.
+    return Path(__file__).resolve().parents[3] / "strategy3-tracker-state.json"
+
+
+def now_ist() -> datetime:
+    override = os.environ.get("STRATEGY3_NOW_ISO")
+    if override:
+        return datetime.fromisoformat(override).astimezone(IST)
+    return datetime.now(IST)
+
+
+def in_market_hours(moment: datetime) -> bool:
+    return moment.weekday() < 5 and MARKET_OPEN <= moment.timetz().replace(tzinfo=None) <= MARKET_CLOSE
+
+
+def money(value: float) -> float:
+    return round(float(value), 2)
+
+
+def levels(entry_price: float) -> dict:
+    return {
+        "target1": money(entry_price * 1.5),
+        "target2": money(entry_price * 2.0),
+        "stop_loss": money(entry_price * 0.7),
+    }
+
+
+# --- state ---------------------------------------------------------------
+
+def load_state(path: Path) -> dict:
+    if not path.is_file():
+        return {"version": 1, "next_id": 1, "positions": []}
+    state = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(state, dict) or not isinstance(state.get("positions"), list):
+        raise ValueError("tracker state file is malformed")
+    state.setdefault("version", 1)
+    state.setdefault("next_id", len(state["positions"]) + 1)
+    return state
+
+
+def save_state(path: Path, state: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(state, indent=2, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, path)
+
+
+@contextmanager
+def locked_state(path: Path):
+    """Yield (state, save) under an advisory lock; save is atomic."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_handle = open(path.with_name(path.name + ".lock"), "a+")
+    try:
+        fcntl.flock(lock_handle, fcntl.LOCK_EX)
+        state = load_state(path)
+        yield state, lambda: save_state(path, state)
+    finally:
+        fcntl.flock(lock_handle, fcntl.LOCK_UN)
+        lock_handle.close()
+
+
+# --- engine quote ----------------------------------------------------------
+
+def post_quote(expiry: str, strike, side: str, engine_url: str = ENGINE_URL) -> dict:
+    stub = os.environ.get("STRATEGY3_QUOTE_STUB_JSON")
+    if stub:
+        document = json.loads(stub)
+        key = f"{expiry}|{strike}|{side}"
+        if isinstance(document, dict) and key in document:
+            return document[key]
+        return document
+    body = json.dumps({"expiry": expiry, "strike": strike, "side": side}).encode("utf-8")
+    request = urllib.request.Request(
+        f"{engine_url}/strategy3-quote",
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return json.loads(exc.read().decode("utf-8"))
+
+
+def quote_ltp(position: dict, quote_fn) -> tuple[float | None, dict]:
+    """Return (ltp, quote) or (None, quote) when blocked/unavailable."""
+    try:
+        quote = quote_fn(position["expiry"], position["strike"], position["side"])
+    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
+        return None, {"status": "blocked", "reason": "engine_unavailable", "detail": str(exc)}
+    if not isinstance(quote, dict):
+        return None, {"status": "blocked", "reason": "engine_unavailable",
+                      "detail": "engine returned a non-object JSON result"}
+    ltp = quote.get("ltp")
+    if quote.get("status") == "blocked" or not isinstance(ltp, (int, float)):
+        return None, quote
+    return float(ltp), quote
+
+
+# --- Telegram alert delivery ----------------------------------------------
+# Announce-to-topic delivery for command cron payloads is not verified
+# in-tree for OpenClaw 2026.12.2 (only the pooja --command payload is),
+# so alerts go through the Bot API directly. The token is read from
+# the managed token file and never printed, logged or put in output.
+
+def telegram_target() -> tuple[int, int] | None:
+    group = os.environ.get("FEWG_TELEGRAM_STRATEGY3_GROUP_ID", "").strip()
+    topic = os.environ.get("FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID", "").strip()
+    if not group or not topic:
+        return None
+    try:
+        return int(group), int(topic)
+    except ValueError:
+        return None
+
+
+def send_telegram(text: str) -> tuple[bool, str]:
+    """Send one message to the tracker topic. Returns (ok, note)."""
+    target = telegram_target()
+    if target is None:
+        return False, "not_configured"
+    token_file = os.environ.get("STRATEGY3_TELEGRAM_TOKEN_FILE", DEFAULT_TOKEN_FILE)
+    try:
+        token = Path(token_file).read_text(encoding="utf-8").strip()
+    except OSError:
+        return False, "token_file_unavailable"
+    if not token:
+        return False, "token_file_unavailable"
+    group_id, topic_id = target
+    body = json.dumps({
+        "chat_id": group_id,
+        "message_thread_id": topic_id,
+        "text": text,
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
+            document = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return False, f"send_failed_http_{exc.code}"
+    except (OSError, urllib.error.URLError, json.JSONDecodeError):
+        return False, "send_failed"
+    if isinstance(document, dict) and document.get("ok") is True:
+        return True, "telegram"
+    return False, "send_failed"
+
+
+def alert_text(position: dict, kind: str, ltp: float) -> str:
+    label = {"target1": "Target1 (+50%)", "target2": "Target2 (+100%)",
+             "stop_loss": "Stop-loss (-30%)"}[kind]
+    pnl = money((ltp - position["entry_price"]) * position["qty"])
+    return (
+        f"Strategy 3 tracker alert: {label} hit for NIFTY {position['strike']} "
+        f"{position['side']} expiry {position['expiry']} (position #{position['id']}).\n"
+        f"Entry {position['entry_price']} x {position['qty']} qty, LTP {ltp}, "
+        f"P&L {pnl}. Target1 {position['target1']}, Target2 {position['target2']}, "
+        f"stop-loss {position['stop_loss']}.\n"
+        f"No order has been placed; act manually in your broker app if you choose."
+    )
+
+
+# --- commands --------------------------------------------------------------
+
+def public_position(position: dict) -> dict:
+    return {key: position[key] for key in (
+        "id", "expiry", "strike", "side", "entry_price", "qty",
+        "target1", "target2", "stop_loss", "status", "created_at",
+        "closed_at", "alerted") if key in position}
+
+
+def cmd_add(args, path: Path) -> tuple[int, dict]:
+    try:
+        expiry = datetime.strptime(args.expiry, "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        return 3, {"status": "error", "reason": "invalid_expiry",
+                   "detail": f"expiry must be a real YYYY-MM-DD date, got {args.expiry}"}
+    strike = int(args.strike) if float(args.strike).is_integer() else float(args.strike)
+    if strike <= 0 or args.entry_price <= 0 or args.qty <= 0:
+        return 3, {"status": "error", "reason": "invalid_position",
+                   "detail": "strike, entry_price and qty must be positive"}
+    with locked_state(path) as (state, save):
+        position = {
+            "id": state["next_id"],
+            "expiry": expiry,
+            "strike": strike,
+            "side": args.side,
+            "entry_price": money(args.entry_price),
+            "qty": args.qty,
+            **levels(args.entry_price),
+            "status": "open",
+            "created_at": now_ist().isoformat(),
+            "closed_at": None,
+            "alerted": {"target1": False, "target2": False, "stop_loss": False},
+            "alert_attempts": {"target1": 0, "target2": 0, "stop_loss": 0},
+            "alerts": [],
+        }
+        state["next_id"] += 1
+        state["positions"].append(position)
+        save()
+    return 0, {"status": "added", "position": public_position(position),
+               "publishable": False, "publication_state": "WITHHELD"}
+
+
+def cmd_status(path: Path, quote_fn) -> tuple[int, dict]:
+    state = load_state(path)
+    rows = []
+    for position in state["positions"]:
+        if position["status"] != "open":
+            continue
+        row = public_position(position)
+        ltp, quote = quote_ltp(position, quote_fn)
+        if ltp is None:
+            row.update({"ltp": None, "pnl": None, "pnl_pct": None,
+                        "quote_status": quote.get("status", "blocked"),
+                        "quote_reason": quote.get("reason")})
+        else:
+            row.update({
+                "ltp": ltp,
+                "pnl": money((ltp - position["entry_price"]) * position["qty"]),
+                "pnl_pct": money((ltp / position["entry_price"] - 1) * 100),
+                "quote_status": quote.get("status", "ok"),
+                "as_of": quote.get("as_of"),
+            })
+        rows.append(row)
+    return 0, {"status": "ok", "open_positions": rows,
+               "publishable": False, "publication_state": "WITHHELD"}
+
+
+def cmd_close(args, path: Path) -> tuple[int, dict]:
+    with locked_state(path) as (state, save):
+        open_positions = [p for p in state["positions"] if p["status"] == "open"]
+        if args.close is None:
+            if not open_positions:
+                return 3, {"status": "error", "reason": "no_open_position",
+                           "detail": "no open position to close"}
+            if len(open_positions) > 1:
+                ids = ", ".join(str(p["id"]) for p in open_positions)
+                return 3, {"status": "error", "reason": "ambiguous_close",
+                           "detail": f"multiple open positions ({ids}); close by id"}
+            target = open_positions[0]
+        else:
+            target = next((p for p in open_positions if p["id"] == args.close), None)
+            if target is None:
+                return 3, {"status": "error", "reason": "position_not_found",
+                           "detail": f"no open position with id {args.close}"}
+        target["status"] = "closed"
+        target["closed_at"] = now_ist().isoformat()
+        save()
+    return 0, {"status": "closed", "position": public_position(target),
+               "publishable": False, "publication_state": "WITHHELD"}
+
+
+def crossed_kind(position: dict, ltp: float) -> str | None:
+    if ltp >= position["target2"] and not position["alerted"]["target2"]:
+        return "target2"
+    if ltp >= position["target1"] and not position["alerted"]["target1"]:
+        return "target1"
+    if ltp <= position["stop_loss"] and not position["alerted"]["stop_loss"]:
+        return "stop_loss"
+    return None
+
+
+def cmd_check_alerts(path: Path, quote_fn, sender) -> tuple[int, dict]:
+    moment = now_ist()
+    if not in_market_hours(moment):
+        return 0, {"status": "ok", "market_hours": False, "alerts": [],
+                   "detail": "outside market hours; no quote, no alert",
+                   "publishable": False, "publication_state": "WITHHELD"}
+    alerts = []
+    with locked_state(path) as (state, save):
+        for position in state["positions"]:
+            if position["status"] != "open":
+                continue
+            ltp, quote = quote_ltp(position, quote_fn)
+            if ltp is None:
+                continue  # blocked quote: no alert, retry next check
+            kind = crossed_kind(position, ltp)
+            if kind is None:
+                continue
+            delivered, note = sender(alert_text(position, kind, ltp))
+            position["alert_attempts"][kind] += 1
+            # No repeat spam: a delivered or unconfigured alert is final.
+            # A failed send retries on later checks, capped, then final.
+            final = delivered or note == "not_configured" or \
+                position["alert_attempts"][kind] >= MAX_SEND_ATTEMPTS
+            if final:
+                position["alerted"][kind] = True
+                if kind == "target2":
+                    position["alerted"]["target1"] = True
+            record = {
+                "position_id": position["id"], "kind": kind, "ltp": ltp,
+                "pnl": money((ltp - position["entry_price"]) * position["qty"]),
+                "at": moment.isoformat(), "delivered": delivered,
+                "delivery": note, "attempt": position["alert_attempts"][kind],
+            }
+            position["alerts"].append(record)
+            alerts.append(record)
+        save()
+    return 0, {"status": "ok", "market_hours": True, "alerts": alerts,
+               "publishable": False, "publication_state": "WITHHELD"}
+
+
+def main(argv: list[str] | None = None, *, quote_fn=post_quote, sender=send_telegram) -> int:
+    parser = argparse.ArgumentParser(prog="strategy3-tracker")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--add", nargs=5,
+                       metavar=("EXPIRY", "STRIKE", "SIDE", "ENTRY_PRICE", "QTY"))
+    group.add_argument("--status", action="store_true")
+    group.add_argument("--close", nargs="?", const=None, type=int, metavar="ID",
+                       default=argparse.SUPPRESS)
+    group.add_argument("--check-alerts", action="store_true")
+    args = parser.parse_args(argv)
+    path = state_path()
+    try:
+        if args.add:
+            expiry, strike, side, entry_price, qty = args.add
+            if side not in ("CE", "PE"):
+                raise ValueError(f"side must be CE or PE, got {side}")
+            add_args = argparse.Namespace(
+                expiry=expiry, strike=float(strike), side=side,
+                entry_price=float(entry_price), qty=int(qty))
+            code, result = cmd_add(add_args, path)
+        elif args.status:
+            code, result = cmd_status(path, quote_fn)
+        elif hasattr(args, "close"):
+            code, result = cmd_close(args, path)
+        else:
+            code, result = cmd_check_alerts(path, quote_fn, sender)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        code, result = 3, {"status": "error", "reason": "tracker_error",
+                           "detail": str(exc), "publishable": False,
+                           "publication_state": "WITHHELD"}
+    result.setdefault("modelCalls", 0)
+    result.setdefault("tokenUsage", 0)
+    print(json.dumps(result, sort_keys=True))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

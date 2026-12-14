@@ -45,6 +45,9 @@ seed_configs() {
     -e OPENCLAW_GATEWAY_TOKEN \
     -e STUDIO_ACCESS_TOKEN \
     -e FEWG_TELEGRAM_ALLOW_FROM \
+    -e FEWG_TELEGRAM_STRATEGY3_GROUP_ID \
+    -e FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID \
+    -e FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID \
     -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" \
     -v "$DEPLOY_DIR/agents:/fewg-agents:ro" \
     --entrypoint node fewg-openclaw /fewg-scripts/seed-config.mjs openclaw
@@ -93,7 +96,7 @@ reconcile_crons() {
   # `cron list` aborts the deploy under `set -e`. Inside `[ -n "$(…)" ]`
   # the substitution's exit status is ignored and a failed lookup reads
   # as "absent", which adds a duplicate job (issue #21).
-  local disk_id chant_id dream_id jega_id
+  local disk_id chant_id dream_id jega_id tracker_id
 
   # Ensure pop-amma's daily disk-check cron exists in the gateway's
   # canonical store (the legacy jobs.json seed alone is not reliable
@@ -161,6 +164,24 @@ reconcile_crons() {
       --agent pooja-priest --session isolated \
       --command "node /home/node/.openclaw/scripts/pooja-chant.mjs" >/dev/null
     log "pooja chant cron created"
+  fi
+
+  # Strategy 3 tracker alert checker: zero-AI command payload every
+  # 5 minutes in market hours (pooja-chant pattern). The script gates
+  # to 09:15-15:30 IST weekdays itself, quotes open positions and
+  # alerts first Target1/Target2/stop-loss crossings to the Telegram
+  # tracker topic; no model turn runs. Ensured in the canonical store
+  # here as well as seeded into legacy jobs.json, so exactly one job
+  # exists whichever store the gateway migrated from.
+  tracker_id="$(cron_id_by_name "strategy3-tracker alert check")"
+  if [ -n "$tracker_id" ]; then
+    log "strategy3-tracker alert cron already present"
+  else
+    "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
+      --name "strategy3-tracker alert check" --cron "*/5 9-15 * * 1-5" --tz Asia/Kolkata \
+      --agent strategy3-tracker --session isolated \
+      --command "cd /home/node/.openclaw/workspace-strategy3-tracker && python3 skills/strategy3-tracker/scripts/run.py --check-alerts" >/dev/null
+    log "strategy3-tracker alert cron created"
   fi
 
   # Zero idle tokens: disable the memory-core dreaming promotion job
