@@ -101,6 +101,28 @@ esac
 code="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/openclaw/ws" || echo 000)"
 if [ "$code" != "101" ]; then pass "unauthenticated /openclaw/ws upgrade is blocked ($code)"; else fail "unauthenticated /openclaw/ws upgrade succeeded (101)"; fi
 
+# Mobile app gateway route (/gateway): the one route without the
+# Google gate. The WebSocket upgrade itself succeeds, but the
+# gateway must reject the connect without a bootstrap token +
+# paired device, and a spoofed trusted-proxy identity header must
+# not authenticate (Caddy strips it on this route).
+if docker exec fewg-reverse-proxy grep -q '@gateway' /etc/caddy/Caddyfile 2>/dev/null; then
+  pass "reverse-proxy serves the deployed Caddyfile (@gateway route present)"
+else
+  fail "reverse-proxy Caddyfile is stale (@gateway route missing)"
+fi
+if "${COMPOSE[@]}" exec -T fewg-claw3d node /fewg-scripts/mobile-gateway-probe.mjs 2>/dev/null ||
+   "${COMPOSE[@]}" run --rm --no-deps -v "$DEPLOY_DIR/scripts:/fewg-scripts:ro" --entrypoint node fewg-claw3d /fewg-scripts/mobile-gateway-probe.mjs; then
+  pass "mobile /gateway route rejects unauthenticated and spoofed-identity connects"
+else
+  fail "mobile /gateway probe failed (unauthenticated or spoofed connect may have been accepted)"
+fi
+if "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "\"publicUrl\": \"wss://fewg.publicvm.com/gateway\"" /home/node/.openclaw/openclaw.json'; then
+  pass "device-pair publicUrl seeded for mobile setup codes"
+else
+  fail "device-pair publicUrl missing from gateway config"
+fi
+
 # 6. Only the reverse proxy publishes host ports.
 published="$(docker ps --format '{{.Names}} {{.Ports}}' | grep -v '^fewg-reverse-proxy' | grep -E '0\.0\.0\.0:|:::' || true)"
 if [ -z "$published" ]; then pass "no internal service ports are published"; else fail "unexpected published ports: $published"; fi
