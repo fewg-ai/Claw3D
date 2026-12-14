@@ -355,6 +355,22 @@ if (mode === "openclaw") {
         ...(((config.plugins || {}).entries || {}).google || {}),
         enabled: true,
       },
+      // Mobile app pairing: publicUrl is the public wss endpoint
+      // Caddy exposes at /gateway (the one route without the Google
+      // gate; identity headers are stripped there, so pairing
+      // relies on the setup code's bootstrap token + device
+      // approval). Seeding it makes `openclaw qr` emit setup codes
+      // the phone can actually reach instead of the container's
+      // internal address. No secret is seeded: bootstrap tokens are
+      // minted per setup code by the gateway.
+      "device-pair": {
+        ...(((config.plugins || {}).entries || {})["device-pair"] || {}),
+        enabled: true,
+        config: {
+          ...(((((config.plugins || {}).entries || {})["device-pair"] || {}).config) || {}),
+          publicUrl: "wss://fewg.publicvm.com/gateway",
+        },
+      },
     },
   };
   config.agents.defaults.model = {

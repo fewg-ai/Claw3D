@@ -1,6 +1,9 @@
 # FEWG Claw3D reverse proxy.
 # TLS is issued and renewed automatically by Caddy (Let's Encrypt).
-# Every application route requires Google authentication via oauth2-proxy.
+# Every application route requires Google authentication via oauth2-proxy,
+# except /gateway: the OpenClaw mobile app cannot do the Google flow, so
+# that route relies on the gateway's own bootstrap-token + device-pairing
+# approval instead (see the @gateway block).
 # After authentication succeeds, Caddy injects the Studio access cookie
 # upstream so Claw3D's own STUDIO_ACCESS_TOKEN gate also passes. The token
 # is appended last because the Studio cookie parser keeps the last value,
@@ -53,6 +56,36 @@ fewg.publicvm.com {
 			# (observed 2026-12-08: trusted_proxy_user_missing).
 			header_up X-Auth-Request-Email {http.reverse_proxy.header.X-Auth-Request-Email}
 			header_up X-Auth-Request-User {http.reverse_proxy.header.X-Auth-Request-User}
+			flush_interval -1
+			transport http {
+				dial_timeout 10s
+				response_header_timeout 120s
+			}
+		}
+	}
+
+	# OpenClaw mobile app gateway route. The app connects to
+	# wss://fewg.publicvm.com/gateway (seeded as the device-pair
+	# publicUrl, so `openclaw qr` setup codes carry it) and
+	# authenticates with the single-use bootstrap token from the
+	# setup code plus device pairing approval on the gateway.
+	# This is the ONLY route without the Google gate, so every
+	# trusted-proxy identity header is stripped: the gateway trusts
+	# this proxy's network for x-auth-request-email, and a spoofed
+	# header here would otherwise impersonate an allowlisted
+	# operator (verified against the live gateway 2026-12-14).
+	# With identity stripped, an unauthenticated connect is
+	# rejected as NOT_PAIRED / device identity required.
+	@gateway path /gateway /gateway/*
+	handle @gateway {
+		request_header -X-Auth-Request-Email
+		request_header -X-Auth-Request-User
+		request_header -X-Forwarded-User
+		request_header -X-Forwarded-Email
+		request_header -X-Remote-User
+		request_header -Remote-User
+		request_header -X-Auth-User
+		reverse_proxy fewg-openclaw:18789 {
 			flush_interval -1
 			transport http {
 				dial_timeout 10s
