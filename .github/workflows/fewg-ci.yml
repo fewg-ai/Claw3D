@@ -63,6 +63,7 @@ jobs:
           python3 -B deployment/fewg/agents/strategy3-picker/skills/strategy3-picker/tests/test_run.py
           python3 -B deployment/fewg/agents/strategy3-tracker/skills/strategy3-tracker/tests/test_run.py
           python3 -B deployment/fewg/agents/strategy3-risk-guardian/skills/strategy3-risk-guardian/tests/test_run.py
+          python3 -B deployment/fewg/agents/strategy3-researcher/skills/strategy3-researcher/tests/test_run.py
 
       - name: Deploy seed regression (cron reconciliation, Studio seed race, Telegram GitOps)
         run: |
