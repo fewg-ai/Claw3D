@@ -141,7 +141,8 @@ assert.deepEqual(entries["technical-evaluator"].skills, ["technical-evaluate"]);
 const plan = JSON.parse(s.office["ws://fewg-openclaw:18789"].companyPlanJson);
 const roleIds = plan.roles.map((r) => r.id);
 for (const [id, skill] of [["strategy3-picker", "strategy3-picker"],
-                           ["strategy3-tracker", "strategy3-tracker"]]) {
+                           ["strategy3-tracker", "strategy3-tracker"],
+                           ["strategy3-risk-guardian", "strategy3-risk-guardian"]]) {
   const e = entries[id];
   assert.ok(e, id + " not seeded");
   assert.equal(e.workspace, "/home/node/.openclaw/workspace-" + id);
@@ -162,11 +163,18 @@ assert.ok(s.office["ws://fewg-openclaw:18789"].companyRoleTitles
   .includes("Strategy 3 Picker"), "picker title missing");
 assert.ok(s.office["ws://fewg-openclaw:18789"].companyRoleTitles
   .includes("Strategy 3 Tracker"), "tracker title missing");
+assert.ok(s.office["ws://fewg-openclaw:18789"].companyRoleTitles
+  .includes("Strategy 3 Risk Guardian"), "risk guardian title missing");
 const approvals = read("/home/node/.openclaw/exec-approvals.json");
 assert.deepEqual(approvals.agents["strategy3-picker"], {
   security: "allowlist", ask: "on-miss",
   allowlist: [{ pattern: "python3",
     argPattern: "^skills/strategy3-picker/scripts/run\\.py --now$" }],
+});
+assert.deepEqual(approvals.agents["strategy3-risk-guardian"], {
+  security: "allowlist", ask: "on-miss",
+  allowlist: [{ pattern: "python3",
+    argPattern: "^skills/strategy3-risk-guardian/scripts/run\\.py --now$" }],
 });
 assert.deepEqual(approvals.agents["strategy3-tracker"], {
   security: "allowlist", ask: "on-miss",
@@ -216,12 +224,23 @@ import json, sys
 jobs = json.load(open(sys.argv[1]))
 names = [job["name"] for job in jobs]
 for name in ("pop-amma daily disk check", "pooja priest hanuman chant",
-             "strategy3-tracker alert check"):
+             "strategy3-tracker alert check",
+             "strategy3-risk-guardian premarket brief",
+             "strategy3-risk-guardian intraday check",
+             "strategy3-risk-guardian close check",
+             "strategy3-risk-guardian overnight brief"):
     assert names.count(name) == 1, f"{name}: {names.count(name)} jobs"
 tracker = next(job for job in jobs if job["name"] == "strategy3-tracker alert check")
 assert tracker["schedule"]["expr"] == "*/5 * * * *", tracker["schedule"]
 assert tracker["schedule"]["tz"] == "Asia/Kolkata", tracker["schedule"]
-print("cron store OK: one disk check, one chant, one strategy3 alert check (24x7)")
+guardian = {job["name"]: job["schedule"]["expr"] for job in jobs
+            if job["name"].startswith("strategy3-risk-guardian")}
+assert guardian == {
+    "strategy3-risk-guardian premarket brief": "0 7 * * 1-5",
+    "strategy3-risk-guardian intraday check": "15,45 9-14 * * 1-5",
+    "strategy3-risk-guardian close check": "15 15 * * 1-5",
+    "strategy3-risk-guardian overnight brief": "0 16 * * 1-5"}, guardian
+print("cron store OK: one disk check, one chant, one strategy3 alert check (24x7), four risk-guardian briefs")
 PY
 }
 
@@ -258,7 +277,8 @@ as_node --entrypoint node "$image" -e '
 const c = JSON.parse(require("fs").readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
 const left = (c.bindings || []).filter((b) => b.agentId.startsWith("strategy3-"));
 if (left.length) throw new Error("strategy3 bindings seeded without ids: " + JSON.stringify(left));
-if (!c.agents.entries["strategy3-picker"] || !c.agents.entries["strategy3-tracker"]) {
+if (!c.agents.entries["strategy3-picker"] || !c.agents.entries["strategy3-tracker"] ||
+    !c.agents.entries["strategy3-risk-guardian"]) {
   throw new Error("strategy3 agents lost when topic ids unset");
 }'
 export FEWG_TELEGRAM_STRATEGY3_GROUP_ID="$saved_group"

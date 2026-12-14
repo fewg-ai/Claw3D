@@ -527,6 +527,7 @@ if (mode === "openclaw") {
       [
         ["strategy3-picker", "Strategy 3 Picker", "strategy3-picker"],
         ["strategy3-tracker", "Strategy 3 Tracker", "strategy3-tracker"],
+        ["strategy3-risk-guardian", "Strategy 3 Risk Guardian", "strategy3-risk-guardian"],
       ].map(([id, name, skillKey]) => [
         id,
         {
@@ -714,6 +715,17 @@ if (mode === "openclaw") {
         },
       ],
     },
+    "strategy3-risk-guardian": {
+      ...((approvals.agents || {})["strategy3-risk-guardian"] || {}),
+      security: "allowlist",
+      ask: "on-miss",
+      allowlist: [
+        {
+          pattern: "python3",
+          argPattern: "^skills/strategy3-risk-guardian/scripts/run\\.py --now$",
+        },
+      ],
+    },
     "strategy3-tracker": {
       ...((approvals.agents || {})["strategy3-tracker"] || {}),
       security: "allowlist",
@@ -802,6 +814,7 @@ if (mode === "openclaw") {
     ["915-backtester", "/home/node/.openclaw/workspace-915-backtester"],
     ["strategy3-picker", "/home/node/.openclaw/workspace-strategy3-picker"],
     ["strategy3-tracker", "/home/node/.openclaw/workspace-strategy3-tracker"],
+    ["strategy3-risk-guardian", "/home/node/.openclaw/workspace-strategy3-risk-guardian"],
     ["strike-picker", "/home/node/.openclaw/workspace-strike-picker"],
     ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
     ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
@@ -910,14 +923,48 @@ if (mode === "openclaw") {
     },
     delivery: { mode: "none" },
   };
+  // Strategy 3 Risk Guardian (owner-approved 2026-12-14): agentTurn
+  // briefs classifying script-fetched headlines/cues for risk to the
+  // tracker open positions. Weekdays IST: 07:00 pre-market, every 30
+  // minutes 09:15-15:30 (two exprs: 15,45 past 9-14 plus 15:15 close
+  // check, so no 15:45 run), 16:00 overnight risk. Delivery is the
+  // isolated office session like jega-monitor; Telegram topic
+  // bindings are pending ids, so no Telegram delivery is seeded.
+  // seed-lib.sh reconcile_crons ensures the same jobs by name in the
+  // canonical store and reconciles schedules on redeploy.
+  const guardianMessage = (label) =>
+    `Run the Strategy 3 Risk Guardian ${label} check now: execute ` +
+    "`python3 skills/strategy3-risk-guardian/scripts/run.py --now`, then report per " +
+    "AGENTS.md (risk score first with reasons, position table, headline " +
+    "classification table, cues table, unavailable sources). On error, " +
+    "report the detail verbatim and stop. No orders.";
+  const guardianJobs = [
+    ["strategy3-risk-guardian-premarket", "strategy3-risk-guardian premarket brief",
+     "0 7 * * 1-5", "pre-market"],
+    ["strategy3-risk-guardian-intraday", "strategy3-risk-guardian intraday check",
+     "15,45 9-14 * * 1-5", "intraday"],
+    ["strategy3-risk-guardian-close", "strategy3-risk-guardian close check",
+     "15 15 * * 1-5", "close"],
+    ["strategy3-risk-guardian-overnight", "strategy3-risk-guardian overnight brief",
+     "0 16 * * 1-5", "overnight-risk"],
+  ].map(([id, name, expr, label]) => ({
+    id, name, enabled: true, agentId: "strategy3-risk-guardian",
+    createdAtMs: nowMs, updatedAtMs: nowMs, state: {},
+    schedule: { kind: "cron", expr, tz: "Asia/Kolkata" },
+    sessionTarget: "isolated", wakeMode: "now",
+    payload: { kind: "agentTurn", message: guardianMessage(label) },
+  }));
+  const guardianIds = guardianJobs.map((j) => j.id);
   cron.jobs = [
-    ...jobs.filter((j) => j.id !== jobId && j.id !== jegaJobId && j.id !== trackerJobId),
+    ...jobs.filter((j) => j.id !== jobId && j.id !== jegaJobId && j.id !== trackerJobId &&
+      !guardianIds.includes(j.id)),
     stableCronJob(jobs.find((j) => j.id === jobId), dailyJob),
     stableCronJob(jobs.find((j) => j.id === jegaJobId), jegaJob),
     stableCronJob(jobs.find((j) => j.id === trackerJobId), trackerJob),
+    ...guardianJobs.map((job) => stableCronJob(jobs.find((j) => j.id === job.id), job)),
   ];
   writeJson(cronPath, cron);
-  console.log("openclaw.json seeded (no heartbeat monitor, tools minimal, pop-amma + jega-monitor daily crons, strategy3-tracker alert cron)");
+  console.log("openclaw.json seeded (no heartbeat monitor, tools minimal, pop-amma + jega-monitor daily crons, strategy3-tracker alert + risk-guardian crons)");
 } else if (mode === "claw3d") {
   const path = "/data/openclaw/claw3d/settings.json";
   const settings = readJson(path);
@@ -1195,6 +1242,27 @@ if (mode === "openclaw") {
         commandMode: "ask",
       },
       {
+        id: "strategy3-risk-guardian",
+        title: "Strategy 3 Risk Guardian",
+        purpose:
+          "Watch verified market-news feeds and global cues for risk to the owner's open Strategy 3 positions: classify headlines bullish/bearish/neutral with impact, score position risk green/yellow/red with reasons, pre-market, intraday and overnight on weekdays. Alert/advice only, no orders.",
+        soul: "Watchful and plain-spoken. A clear danger call with the headline that proves it beats a soothing summary; a dead feed reported as dead is a good answer.",
+        responsibilities: [
+          "Run the strategy3-risk-guardian skill's approved --now command on schedule and when the owner asks",
+          "Classify only script-returned headlines and score risk to open positions with reasons",
+          "Keep every output owner-only, non-publishable and WITHHELD; never place or imply an order",
+        ],
+        collaborators: ["strategy3-tracker", "strategy3-picker", "Fewg team"],
+        tools: ["python3 skills/strategy3-risk-guardian/scripts/run.py --now"],
+        heartbeat: [],
+        emoji: "🛡️",
+        creature: "risk guardian",
+        vibe: "watchful, plain-spoken",
+        userContext:
+          "strategy3-risk-guardian is an employee agent of Fewg in Strategy Research, working on the Production floor.",
+        commandMode: "ask",
+      },
+      {
         id: "pooja-priest",
         title: "Pooja Priest",
         purpose:
@@ -1230,7 +1298,7 @@ if (mode === "openclaw") {
       title: "Fewg Headquarters",
       companyName: "Fewg",
       companyPrompt:
-        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report; 915-builder, Strategy Builder authoring overnight-options specs that Muse challenges before any experiment runs; 915-backtester, Strategy Backtester executing frozen Challenger-READY specs deterministically and publishing ledgers and reports; strategy3-picker, Strategy 3 Picker reporting owner-only Strike/Buy@/Target candidates with spot levels; strategy3-tracker, Strategy 3 Tracker tracking owner-confirmed bought positions and alerting target/stop-loss crossings.",
+        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report; 915-builder, Strategy Builder authoring overnight-options specs that Muse challenges before any experiment runs; 915-backtester, Strategy Backtester executing frozen Challenger-READY specs deterministically and publishing ledgers and reports; strategy3-picker, Strategy 3 Picker reporting owner-only Strike/Buy@/Target candidates with spot levels; strategy3-tracker, Strategy 3 Tracker tracking owner-confirmed bought positions and alerting target/stop-loss crossings; strategy3-risk-guardian, Strategy 3 Risk Guardian watching news and global cues for risk to open positions.",
       companyImprovedBrief:
         "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable. The jega-monitor evaluates each completed trading day under the frozen 14:30 NIFTY Call paper rule and publishes the updated ledger and report; paper evidence only. The 915-builder pre-registers overnight-options hypotheses as exact frozen specs and Muse challenges them to a BLOCKED or READY verdict; research only, no orders. The 915-backtester runs only READY specs through its deterministic runner on completed-day Dhan bridge candles and publishes ledgers and reports; paper evidence only. The strategy3-picker reports on-demand owner-only Strategy 3 candidates and the strategy3-tracker tracks owner-confirmed bought positions with target/stop-loss alerts; deterministic scripts over read-only Dhan data, publishable:false and WITHHELD, no orders.",
       companySummary: fewgCompanyPlan.summary,
@@ -1246,6 +1314,7 @@ if (mode === "openclaw") {
         "Strategy Backtester",
         "Strategy 3 Picker",
         "Strategy 3 Tracker",
+        "Strategy 3 Risk Guardian",
         "Pooja Priest",
       ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),
