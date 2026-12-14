@@ -4,8 +4,9 @@
 The owner confirms a manually bought NIFTY option position; this
 script stores it, quotes it through the internal fewg-strike-engine
 /strategy3-quote endpoint (read-only Dhan data, dhan_readonly), and
-detects Target1 (+50%), Target2 (+100%) and stop-loss (-30%)
-crossings. All maths (targets, stop-loss, P&L) is computed here;
+detects S/R-based target/stop-loss crossings (spot level or premium
+estimate, captured from the engine pick/quote at --add time) plus
+the % fallback Target1 (+50%), Target2 (+100%) and stop-loss (-30%). All maths (targets, stop-loss, P&L) is computed here;
 the model never estimates a price. No order is ever placed.
 
 Usage (from the agent workspace):
@@ -31,7 +32,8 @@ a delivered or unconfigured alert never repeats.
 
 Exit codes: 0 ok, 3 structured error/blocked. Output is always one
 JSON object. Test hooks (never set in production):
-STRATEGY3_QUOTE_STUB_JSON, STRATEGY3_NOW_ISO.
+STRATEGY3_QUOTE_STUB_JSON, STRATEGY3_PICK_STUB_JSON,
+STRATEGY3_NOW_ISO.
 """
 
 from __future__ import annotations
@@ -142,6 +144,80 @@ def post_quote(expiry: str, strike, side: str, engine_url: str = ENGINE_URL) -> 
         return json.loads(exc.read().decode("utf-8"))
 
 
+def post_pick(engine_url: str = ENGINE_URL) -> dict:
+    stub = os.environ.get("STRATEGY3_PICK_STUB_JSON")
+    if stub:
+        return json.loads(stub)
+    request = urllib.request.Request(
+        f"{engine_url}/strategy3-pick", data=b"{}",
+        headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return json.loads(exc.read().decode("utf-8"))
+
+
+SR_FIELDS = ("sr_target1", "sr_target2", "sr_stop_loss")
+# Spot level names per side: CE targets resistance, stops at support;
+# PE targets support, stops at resistance.
+SR_LEVEL_NAMES = {"CE": ("r1", "r2", "s1"), "PE": ("s1", "s2", "r1")}
+
+
+def _sr_value(value) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    spot_level, level_name = value.get("spot_level"), value.get("level_name")
+    if not isinstance(spot_level, (int, float)) or not level_name:
+        return None
+    estimate = value.get("premium_estimate")
+    return {"spot_level": float(spot_level), "level_name": str(level_name),
+            "premium_estimate": float(estimate)
+            if isinstance(estimate, (int, float)) else None}
+
+
+def fetch_sr_levels(expiry, strike, side, pick_fn, quote_fn) -> dict:
+    """Capture S/R levels for a position; never fatal, nulls if absent.
+
+    Preferred: the matching candidate in the engine pick (carries
+    premium estimates). Fallback: quote pivots give the spot levels
+    with premium_estimate null. Any failure yields all-null levels
+    and the position keeps % fallback alerts only.
+    """
+    empty = {field: None for field in SR_FIELDS}
+    try:
+        pick = pick_fn()
+    except (OSError, urllib.error.URLError, json.JSONDecodeError):
+        pick = None
+    if isinstance(pick, dict):
+        for key in ("ce_candidates", "pe_candidates", "candidates"):
+            for candidate in pick.get(key) or []:
+                if not isinstance(candidate, dict):
+                    continue
+                if (candidate.get("expiry") == expiry
+                        and candidate.get("side") == side
+                        and float(candidate.get("strike", -1)) == float(strike)):
+                    levels = {f: _sr_value(candidate.get(f)) for f in SR_FIELDS}
+                    if any(levels.values()):
+                        return levels
+    try:
+        quote = quote_fn(expiry, strike, side)
+    except (OSError, urllib.error.URLError, json.JSONDecodeError):
+        return empty
+    if isinstance(quote, dict) and isinstance(quote.get("pivots"), dict):
+        pivots = quote["pivots"]
+        levels = {}
+        for field, name in zip(SR_FIELDS, SR_LEVEL_NAMES[side]):
+            value = pivots.get(name)
+            levels[field] = ({"spot_level": float(value),
+                              "level_name": name.upper(),
+                              "premium_estimate": None}
+                             if isinstance(value, (int, float)) else None)
+        if any(levels.values()):
+            return levels
+    return empty
+
+
 def quote_ltp(position: dict, quote_fn) -> tuple[float | None, dict]:
     """Return (ltp, quote) or (None, quote) when blocked/unavailable."""
     try:
@@ -210,16 +286,30 @@ def send_telegram(text: str) -> tuple[bool, str]:
     return False, "send_failed"
 
 
-def alert_text(position: dict, kind: str, ltp: float) -> str:
-    label = {"target1": "Target1 (+50%)", "target2": "Target2 (+100%)",
-             "stop_loss": "Stop-loss (-30%)"}[kind]
+def alert_text(position: dict, kind: str, ltp: float,
+               trigger: str = "premium_pct", spot=None) -> str:
+    label = {"target1": "Target1", "target2": "Target2",
+             "stop_loss": "Stop-loss"}[kind]
+    sr = position.get("sr_" + kind)
+    if trigger == "spot_level" and sr:
+        why = (f"spot {spot} crossed S/R level {sr['level_name']} "
+               f"{sr['spot_level']}")
+    elif trigger == "sr_premium_estimate" and sr:
+        why = (f"LTP {ltp} hit S/R premium estimate "
+               f"{sr['premium_estimate']} (spot {sr['level_name']} "
+               f"{sr['spot_level']})")
+    else:
+        pct = {"target1": "+50%", "target2": "+100%",
+               "stop_loss": "-30%"}[kind]
+        why = f"LTP {ltp} hit % fallback level {position[kind]} ({pct})"
     pnl = money((ltp - position["entry_price"]) * position["qty"])
     return (
         f"Strategy 3 tracker alert: {label} hit for NIFTY {position['strike']} "
-        f"{position['side']} expiry {position['expiry']} (position #{position['id']}).\n"
+        f"{position['side']} expiry {position['expiry']} (position #{position['id']}) "
+        f"— trigger: {why}.\n"
         f"Entry {position['entry_price']} x {position['qty']} qty, LTP {ltp}, "
-        f"P&L {pnl}. Target1 {position['target1']}, Target2 {position['target2']}, "
-        f"stop-loss {position['stop_loss']}.\n"
+        f"P&L {pnl}. % fallback Target1 {position['target1']}, Target2 "
+        f"{position['target2']}, stop-loss {position['stop_loss']}.\n"
         f"No order has been placed; act manually in your broker app if you choose."
     )
 
@@ -229,11 +319,12 @@ def alert_text(position: dict, kind: str, ltp: float) -> str:
 def public_position(position: dict) -> dict:
     return {key: position[key] for key in (
         "id", "expiry", "strike", "side", "entry_price", "qty",
-        "target1", "target2", "stop_loss", "status", "created_at",
+        "target1", "target2", "stop_loss", "sr_target1", "sr_target2",
+        "sr_stop_loss", "status", "created_at",
         "closed_at", "alerted") if key in position}
 
 
-def cmd_add(args, path: Path) -> tuple[int, dict]:
+def cmd_add(args, path: Path, pick_fn=post_pick, quote_fn=post_quote) -> tuple[int, dict]:
     try:
         expiry = datetime.strptime(args.expiry, "%Y-%m-%d").date().isoformat()
     except ValueError:
@@ -243,6 +334,7 @@ def cmd_add(args, path: Path) -> tuple[int, dict]:
     if strike <= 0 or args.entry_price <= 0 or args.qty <= 0:
         return 3, {"status": "error", "reason": "invalid_position",
                    "detail": "strike, entry_price and qty must be positive"}
+    sr_levels = fetch_sr_levels(expiry, strike, args.side, pick_fn, quote_fn)
     with locked_state(path) as (state, save):
         position = {
             "id": state["next_id"],
@@ -252,6 +344,7 @@ def cmd_add(args, path: Path) -> tuple[int, dict]:
             "entry_price": money(args.entry_price),
             "qty": args.qty,
             **levels(args.entry_price),
+            **sr_levels,
             "status": "open",
             "created_at": now_ist().isoformat(),
             "closed_at": None,
@@ -287,6 +380,8 @@ def cmd_status(path: Path, quote_fn) -> tuple[int, dict]:
                 "quote_status": quote.get("status", "ok"),
                 "market_open": quote.get("market_open"),
                 "as_of": quote.get("as_of"),
+                "spot": quote.get("spot"),
+                "pivots": quote.get("pivots"),
             })
         rows.append(row)
     return 0, {"status": "ok", "open_positions": rows,
@@ -317,13 +412,33 @@ def cmd_close(args, path: Path) -> tuple[int, dict]:
                "publishable": False, "publication_state": "WITHHELD"}
 
 
-def crossed_kind(position: dict, ltp: float) -> str | None:
-    if ltp >= position["target2"] and not position["alerted"]["target2"]:
-        return "target2"
-    if ltp >= position["target1"] and not position["alerted"]["target1"]:
-        return "target1"
-    if ltp <= position["stop_loss"] and not position["alerted"]["stop_loss"]:
-        return "stop_loss"
+def crossed(position: dict, ltp: float, spot=None) -> tuple[str, str] | None:
+    """First un-alerted crossing as (kind, trigger), or None.
+
+    Triggers: spot_level (spot crossed the stored S/R level),
+    sr_premium_estimate (LTP hit the S/R premium estimate),
+    premium_pct (LTP hit the % fallback). Positions stored before
+    S/R fields existed simply have no S/R triggers.
+    """
+    alerted = position.get("alerted") or {}
+    for kind in ("target2", "target1", "stop_loss"):
+        if alerted.get(kind):
+            continue
+        sr = position.get("sr_" + kind)
+        if sr and isinstance(spot, (int, float)):
+            level = sr["spot_level"]
+            # CE: targets above, stop below. PE: targets below, stop above.
+            up = (position["side"] == "CE") == (kind != "stop_loss")
+            if (up and spot >= level) or (not up and spot <= level):
+                return kind, "spot_level"
+        if sr and sr.get("premium_estimate") is not None:
+            estimate = sr["premium_estimate"]
+            if (kind != "stop_loss" and ltp >= estimate) or \
+                    (kind == "stop_loss" and ltp <= estimate):
+                return kind, "sr_premium_estimate"
+        if (kind != "stop_loss" and ltp >= position[kind]) or \
+                (kind == "stop_loss" and ltp <= position[kind]):
+            return kind, "premium_pct"
     return None
 
 
@@ -340,10 +455,20 @@ def cmd_check_alerts(path: Path, quote_fn, sender) -> tuple[int, dict]:
             ltp, quote = quote_ltp(position, quote_fn)
             if ltp is None:
                 continue  # blocked quote: no alert, retry next check
-            kind = crossed_kind(position, ltp)
-            if kind is None:
+            position.setdefault("alerted", {"target1": False,
+                                            "target2": False,
+                                            "stop_loss": False})
+            position.setdefault("alert_attempts", {"target1": 0,
+                                                   "target2": 0,
+                                                   "stop_loss": 0})
+            position.setdefault("alerts", [])
+            spot = quote.get("spot")
+            hit = crossed(position, ltp, spot)
+            if hit is None:
                 continue
-            delivered, note = sender(alert_text(position, kind, ltp))
+            kind, trigger = hit
+            delivered, note = sender(alert_text(position, kind, ltp,
+                                                trigger, spot))
             position["alert_attempts"][kind] += 1
             # No repeat spam: a delivered or unconfigured alert is final.
             # A failed send retries on later checks, capped, then final.
@@ -354,7 +479,8 @@ def cmd_check_alerts(path: Path, quote_fn, sender) -> tuple[int, dict]:
                 if kind == "target2":
                     position["alerted"]["target1"] = True
             record = {
-                "position_id": position["id"], "kind": kind, "ltp": ltp,
+                "position_id": position["id"], "kind": kind,
+                "trigger": trigger, "spot": spot, "ltp": ltp,
                 "pnl": money((ltp - position["entry_price"]) * position["qty"]),
                 "at": moment.isoformat(), "delivered": delivered,
                 "delivery": note, "attempt": position["alert_attempts"][kind],
@@ -366,7 +492,8 @@ def cmd_check_alerts(path: Path, quote_fn, sender) -> tuple[int, dict]:
                "publishable": False, "publication_state": "WITHHELD"}
 
 
-def main(argv: list[str] | None = None, *, quote_fn=post_quote, sender=send_telegram) -> int:
+def main(argv: list[str] | None = None, *, quote_fn=post_quote,
+         pick_fn=post_pick, sender=send_telegram) -> int:
     parser = argparse.ArgumentParser(prog="strategy3-tracker")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--add", nargs=5,
@@ -385,7 +512,7 @@ def main(argv: list[str] | None = None, *, quote_fn=post_quote, sender=send_tele
             add_args = argparse.Namespace(
                 expiry=expiry, strike=float(strike), side=side,
                 entry_price=float(entry_price), qty=int(qty))
-            code, result = cmd_add(add_args, path)
+            code, result = cmd_add(add_args, path, pick_fn, quote_fn)
         elif args.status:
             code, result = cmd_status(path, quote_fn)
         elif hasattr(args, "close"):

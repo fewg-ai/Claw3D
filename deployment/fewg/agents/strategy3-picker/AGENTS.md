@@ -40,8 +40,16 @@ From the returned JSON, report:
    PE table from `pe_candidates`, each headed e.g.
    `CE candidates` / `PE candidates (preferred)`:
 
-   | Rank | Strike | Side | Expiry | LTP | Bid | Ask | Buy@ | Target1 | Target2 | Stop-loss | Volume | OI |
+   | Rank | Strike | Side | Expiry | LTP | Bid | Ask | Buy@ | SR Target1 | SR Target2 | SR Stop-loss | Volume | OI |
    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+
+   SR cells come from `sr_target1` / `sr_target2` / `sr_stop_loss`
+   and are shown as `~<premium_estimate> (spot <level_name>
+   <spot_level>)`, e.g. `~48.0 (spot R1 26150)`. When an SR field
+   is null, show `— (S/R unavailable)` in that cell; never invent
+   a level or estimate. Under each table add one note line with
+   the % fallback per candidate: `target1` (+50%), `target2`
+   (+100%), `stop_loss` (-30%).
 
    If a side has fewer than 3 qualifiers, show only those and say
    how many qualified; if a side has none, say so plainly for that

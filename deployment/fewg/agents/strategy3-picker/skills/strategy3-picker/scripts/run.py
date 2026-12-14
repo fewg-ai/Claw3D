@@ -59,11 +59,20 @@ def how_to_buy(candidate: dict) -> str | None:
               "target1", "target2", "stop_loss", "lot_size")
     if any(candidate.get(field) is None for field in needed):
         return None
+    def sr(field, label):
+        value = candidate.get(field)
+        if isinstance(value, dict) and value.get("premium_estimate") is not None \
+                and value.get("level_name") and value.get("spot_level") is not None:
+            return (f"{label} ~{value['premium_estimate']} "
+                    f"(spot {value['level_name']} {value['spot_level']})")
+        return f"{label} S/R unavailable"
     return (
         f"Buy {candidate['lot_size']} qty (1 lot) NIFTY {candidate['strike']} "
         f"{candidate['side']} expiry {candidate['expiry']}: place a limit order "
         f"near the ask {candidate['ask']} (Buy@ {candidate['buy_at']}); "
-        f"Target1 {candidate['target1']}, Target2 {candidate['target2']}, "
+        f"{sr('sr_target1', 'SR Target1')}, {sr('sr_target2', 'SR Target2')}, "
+        f"{sr('sr_stop_loss', 'SR stop-loss')}; % fallback Target1 "
+        f"{candidate['target1']}, Target2 {candidate['target2']}, "
         f"stop-loss {candidate['stop_loss']}. Place it manually in your broker "
         f"app; this agent places no order."
     )
