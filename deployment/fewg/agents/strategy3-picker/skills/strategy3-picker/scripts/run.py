@@ -4,7 +4,9 @@
 POSTs {} to the internal fewg-strike-engine /strategy3-pick endpoint
 (read-only Dhan data behind the engine; dhan_readonly profile) and
 prints the engine's JSON result as one JSON object, with a
-script-built how_to_buy line per candidate. Every price, level and
+script-built how_to_buy line per candidate in each of the CE and PE
+candidate lists (preferred_side and the caution line pass through
+unchanged). Every price, level and
 target comes from the engine; this script computes no market maths
 and places no order. Output is owner-only, publishable:false and
 publication WITHHELD.
@@ -75,15 +77,20 @@ def enrich(result: dict) -> dict:
     # WITHHELD; this keeps a future engine change from widening it.
     result["publishable"] = False
     result.setdefault("publication_state", "WITHHELD")
-    candidates = result.get("candidates")
-    if isinstance(candidates, list):
-        enriched = []
-        for candidate in candidates:
-            if isinstance(candidate, dict):
-                candidate = dict(candidate)
-                candidate["how_to_buy"] = how_to_buy(candidate)
-            enriched.append(candidate)
-        result["candidates"] = enriched
+    # Both sides are shown (owner directive 2026-12-14): enrich the
+    # legacy/preferred `candidates` list and the per-side
+    # `ce_candidates` / `pe_candidates` lists alike. preferred_side
+    # and caution pass through untouched.
+    for key in ("candidates", "ce_candidates", "pe_candidates"):
+        candidates = result.get(key)
+        if isinstance(candidates, list):
+            enriched = []
+            for candidate in candidates:
+                if isinstance(candidate, dict):
+                    candidate = dict(candidate)
+                    candidate["how_to_buy"] = how_to_buy(candidate)
+                enriched.append(candidate)
+            result[key] = enriched
     result["modelCalls"] = 0
     result["tokenUsage"] = 0
     return result

@@ -74,6 +74,45 @@ class PickerTest(unittest.TestCase):
         self.assertIn("65 qty (1 lot)", out["candidates"][0]["how_to_buy"])
         self.assertFalse(out["publishable"])
 
+    def test_both_sides_with_caution_passthrough(self):
+        # Both CE and PE shown (owner directive 2026-12-14):
+        # preferred_side + caution pass through verbatim and
+        # how_to_buy is built for candidates in both lists.
+        payload = json.loads(json.dumps(ENGINE_OK))
+        payload["preferred_side"] = "CE"
+        payload["caution"] = ("Market is negative, so be cautious "
+                              "with PE candidates.")
+        payload["ce_candidates"] = json.loads(
+            json.dumps(payload["candidates"]))
+        payload["pe_candidates"] = [{
+            "rank": 1, "strike": 25400, "side": "PE",
+            "expiry": "2026-12-22", "ltp": 12.0, "bid": 11.8,
+            "ask": 12.2, "volume": 654321, "oi": 4567,
+            "buy_at": 12.2, "buy_at_source": "ask", "target1": 18.3,
+            "target2": 24.4, "stop_loss": 8.54, "lot_size": 65,
+        }]
+        code, out = self.invoke(lambda: (200, payload))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["preferred_side"], "CE")
+        self.assertEqual(out["caution"], payload["caution"])
+        self.assertIn("26100 CE", out["ce_candidates"][0]["how_to_buy"])
+        self.assertIn("25400 PE", out["pe_candidates"][0]["how_to_buy"])
+        self.assertIn("Target1 18.3", out["pe_candidates"][0]["how_to_buy"])
+        self.assertFalse(out["publishable"])
+
+    def test_empty_side_list_passthrough(self):
+        payload = json.loads(json.dumps(ENGINE_OK))
+        payload["preferred_side"] = "PE"
+        payload["caution"] = ("Market is positive, so be cautious "
+                              "with CE candidates.")
+        payload["ce_candidates"] = []
+        payload["pe_candidates"] = []
+        code, out = self.invoke(lambda: (200, payload))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["ce_candidates"], [])
+        self.assertEqual(out["pe_candidates"], [])
+        self.assertEqual(out["caution"], payload["caution"])
+
     def test_blocked_exit_3(self):
         code, out = self.invoke(lambda: (200, {
             "status": "blocked", "reason": "data_unavailable",
