@@ -144,8 +144,8 @@ for (const [id, skill] of [["strategy3-picker", "strategy3-picker"],
                            ["strategy3-tracker", "strategy3-tracker"]]) {
   const e = entries[id];
   assert.ok(e, id + " not seeded");
-  assert.equal(e.workspace, `/home/node/.openclaw/workspace-${id}`);
-  assert.equal(e.agentDir, `/home/node/.openclaw/agents/${id}/agent`);
+  assert.equal(e.workspace, "/home/node/.openclaw/workspace-" + id);
+  assert.equal(e.agentDir, "/home/node/.openclaw/agents/" + id + "/agent");
   assert.equal(e.model.primary, "openai/gpt-6-luna", id + " model");
   assert.deepEqual(e.tools.alsoAllow, ["exec", "process", "session_status"], id + " tools");
   assert.deepEqual(e.tools.exec,
@@ -153,9 +153,9 @@ for (const [id, skill] of [["strategy3-picker", "strategy3-picker"],
   assert.deepEqual(e.skills, [skill], id + " skills");
   assert.ok(roleIds.includes(id), id + " roster role missing");
   for (const f of ["AGENTS.md", "IDENTITY.md", "SOUL.md",
-                   `skills/${skill}/SKILL.md`, `skills/${skill}/scripts/run.py`]) {
-    assert.ok(fs.existsSync(`/home/node/.openclaw/workspace-${id}/${f}`),
-      `${id} workspace missing ${f}`);
+                   "skills/" + skill + "/SKILL.md", "skills/" + skill + "/scripts/run.py"]) {
+    assert.ok(fs.existsSync("/home/node/.openclaw/workspace-" + id + "/" + f),
+      id + " workspace missing " + f);
   }
 }
 assert.ok(s.office["ws://fewg-openclaw:18789"].companyRoleTitles
