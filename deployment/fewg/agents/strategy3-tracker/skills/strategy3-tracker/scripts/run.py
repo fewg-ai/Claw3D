@@ -22,7 +22,11 @@ deleting extra files, so the state file survives redeploys. Writes
 are atomic (temp file + os.replace) under an advisory file lock.
 
 Alerts: --check-alerts runs from a zero-AI gateway command cron
-every 5 minutes, 24x7 (owner directive 2026-12-14). A first crossing is recorded in
+every 5 minutes ONLY in the trading window
+weekdays 09:15-15:30 IST (owner side-ask 2026-12-14, supersedes
+24x7). Cron fires */5 9-15 Mon-Fri; this script additionally
+gates on clock window and engine quote market_open (holidays),
+exiting quietly with status market_closed outside it. A first crossing is recorded in
 state and, when the Telegram group/topic ids are configured in the
 environment, sent to the tracker topic via the Telegram Bot API
 (token read from the managed token file, never printed or logged).
@@ -442,17 +446,29 @@ def crossed(position: dict, ltp: float, spot=None) -> tuple[str, str] | None:
     return None
 
 
+def in_trading_window(moment: datetime) -> bool:
+    return (moment.weekday() < 5
+            and (9, 15) <= (moment.hour, moment.minute) <= (15, 30))
+
+
 def cmd_check_alerts(path: Path, quote_fn, sender) -> tuple[int, dict]:
-    # 24x7 (owner directive 2026-12-14): no time/day gate. A blocked
-    # or unavailable quote below is record-only (no alert, no crash);
-    # the next 5-minute check retries.
+    # Trading window only (owner side-ask 2026-12-14): weekdays
+    # 09:15-15:30 IST. Outside it, exit quietly without quoting.
+    # Inside it, a quote with market_open false (holiday) is also
+    # quiet; blocked quotes remain record-only, retry next check.
     moment = now_ist()
+    if not in_trading_window(moment):
+        return 0, {"status": "market_closed", "alerts": [],
+                   "reason": "outside_trading_window",
+                   "publishable": False, "publication_state": "WITHHELD"}
     alerts = []
     with locked_state(path) as (state, save):
         for position in state["positions"]:
             if position["status"] != "open":
                 continue
             ltp, quote = quote_ltp(position, quote_fn)
+            if quote.get("market_open") is False:
+                continue  # holiday/closed per engine: quiet
             if ltp is None:
                 continue  # blocked quote: no alert, retry next check
             position.setdefault("alerted", {"target1": False,

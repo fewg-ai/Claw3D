@@ -412,8 +412,9 @@ if [ "$chant_count" -eq 1 ] && [ "$disk_count" -eq 1 ] && [ "$jega_count" -eq 1 
 else
   fail "cron duplicates: pooja chant x$chant_count, pop-amma disk x$disk_count, jega-monitor strategy x$jega_count, strategy3-tracker alert x$tracker_count (expected 1 each)"
 fi
-# Strategy 3 tracker alerts run 24x7 (owner directive 2026-12-14):
-# the single tracker job's schedule must be every 5 minutes, all day.
+# Strategy 3 tracker alerts run trading-window only (owner
+# side-ask 2026-12-14): weekdays, cron */5 9-15, script gates
+# 09:15-15:30 + market_open.
 if printf '%s' "$chant_cron" | python3 -c '
 import json, sys
 doc = json.load(sys.stdin)
@@ -423,11 +424,11 @@ tracker = [j for j in jobs if isinstance(j, dict)
 assert len(tracker) == 1, tracker
 schedule = tracker[0].get("schedule") or {}
 expr = schedule.get("expr") if isinstance(schedule, dict) else schedule
-assert expr == "*/5 * * * *", schedule
+assert expr == "*/5 9-15 * * 1-5", schedule
 '; then
-  pass "strategy3-tracker alert cron schedule is 24x7 (*/5 * * * *)"
+  pass "strategy3-tracker alert cron schedule is trading-window (*/5 9-15 * * 1-5)"
 else
-  fail "strategy3-tracker alert cron schedule is not 24x7 (expected */5 * * * *)"
+  fail "strategy3-tracker alert cron schedule is not trading-window (expected */5 9-15 * * 1-5)"
 fi
 # Risk Guardian: exactly one hourly update cron (every hour, every
 # day), and no enabled legacy weekday-brief jobs.

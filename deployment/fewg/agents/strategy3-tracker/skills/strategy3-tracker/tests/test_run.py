@@ -150,21 +150,25 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual((code, out["alerts"]), (0, []))
         self.assertEqual(self.sent, [])
 
-    def test_alerts_run_24x7_outside_market_hours(self):
-        # Owner directive 2026-12-14: no time/day gate. A crossing at
-        # 08:00 IST (pre-market) and on a Sunday night both alert.
+    def test_alerts_trading_window_only(self):
+        # Owner side-ask 2026-12-14: checks ONLY weekdays
+        # 09:15-15:30 IST; pre-market/weekend exit quietly, and a
+        # holiday quote (market_open false) inside window is quiet.
         self.invoke(ADD)
-        with mock.patch.dict(os.environ,
-                             {"STRATEGY3_NOW_ISO": "2026-12-14T08:00:00+05:30"}):
-            code, out = self.invoke(["--check-alerts"], quote=self.quote_at(54.0))
-        self.assertEqual(code, 0, out)
+        for when in ("2026-12-14T08:00:00+05:30", "2026-12-14T15:35:00+05:30",
+                     "2026-12-20T10:00:00+05:30"):
+            with mock.patch.dict(os.environ, {"STRATEGY3_NOW_ISO": when}):
+                code, out = self.invoke(["--check-alerts"], quote=self.quote_at(54.0))
+            self.assertEqual((code, out["status"], out["alerts"]),
+                             (0, "market_closed", []), when)
+        self.assertEqual(self.sent, [])
+        holiday = lambda expiry, strike, side: {
+            "status": "ok", "ltp": 54.0, "market_open": False}
+        code, out = self.invoke(["--check-alerts"], quote=holiday)
+        self.assertEqual(out["alerts"], [])
+        # Nothing marked alerted: in-window open quote still alerts.
+        code, out = self.invoke(["--check-alerts"], quote=self.quote_at(54.0))
         self.assertEqual([a["kind"] for a in out["alerts"]], ["target1"])
-        self.assertNotIn("market_hours", out)
-        with mock.patch.dict(os.environ,
-                             {"STRATEGY3_NOW_ISO": "2026-12-20T23:45:00+05:30"}):
-            code, out = self.invoke(["--check-alerts"], quote=self.quote_at(80.0))
-        self.assertEqual(code, 0, out)
-        self.assertEqual([a["kind"] for a in out["alerts"]], ["target2"])
 
     def test_blocked_quote_outside_hours_record_only_no_crash(self):
         self.invoke(ADD)

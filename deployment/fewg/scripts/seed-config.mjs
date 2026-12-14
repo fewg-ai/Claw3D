@@ -894,7 +894,9 @@ if (mode === "openclaw") {
     },
   };
   // Strategy 3 tracker alert checker: zero-AI command payload every
-  // 5 minutes, 24x7 (owner directive 2026-12-14; pooja-chant
+  // 5 minutes trading-window only weekdays 09:15-15:30 IST
+  // (cron */5 9-15 Mon-Fri + script gate; owner side-ask
+  // 2026-12-14 supersedes 24x7; pooja-chant
   // pattern, no model turn). The script quotes open positions,
   // records first Target1/Target2/stop-loss crossings and
   // sends them to the Telegram tracker topic. seed-lib.sh
@@ -910,7 +912,7 @@ if (mode === "openclaw") {
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
     state: {},
-    schedule: { kind: "cron", expr: "*/5 * * * *", tz: "Asia/Kolkata" },
+    schedule: { kind: "cron", expr: "*/5 9-15 * * 1-5", tz: "Asia/Kolkata" },
     sessionTarget: "isolated",
     wakeMode: "now",
     payload: {

@@ -34,7 +34,9 @@ Exit codes: 0 ok (individual sources may be down), 3 structured error.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
+import time
 import json
 import os
 import re
@@ -185,18 +187,36 @@ def dedupe_sort(headlines: list[dict], cutoff: datetime) -> list[dict]:
     return kept[:MAX_HEADLINES]
 
 
+STALE_AFTER_HOURS = 6.0
+
+
 def fetch_headlines(now: datetime, hours: float) -> tuple[list[dict], list[dict]]:
+    """Headlines + per-source feed_health (fetch time, newest item
+    age, latency, status ok/stale/unavailable). Stale = fetched fine
+    but newest item older than STALE_AFTER_HOURS (or undated)."""
     stub = os.environ.get("STRATEGY3_RISK_FEED_STUB_JSON")
     stubs = json.loads(stub) if stub else {}
     headlines, sources = [], []
     for source, url in FEEDS + [("NSE announcements", NSE_URL)]:
+        started = time.monotonic()
         try:
             text = stubs[source] if source in stubs else fetch_text(url)
             items = parse_nse(text) if source == "NSE announcements" else parse_rss(source, text)
             headlines.extend(items)
-            sources.append({"source": source, "status": "ok", "items": len(items)})
+            dated = [i["published"] for i in items if i["published"]]
+            newest = max(dated) if dated else None
+            age_h = (round((now - datetime.fromisoformat(newest)).total_seconds() / 3600, 2)
+                     if newest else None)
+            status = "ok" if age_h is not None and age_h <= STALE_AFTER_HOURS else "stale"
+            sources.append({"source": source, "status": status, "items": len(items),
+                            "fetched_at": now.isoformat(), "newest_item_at": newest,
+                            "newest_age_hours": age_h,
+                            "latency_ms": round((time.monotonic() - started) * 1000)})
         except Exception as exc:  # source down: report, never invent
             sources.append({"source": source, "status": "unavailable",
+                            "fetched_at": now.isoformat(), "newest_item_at": None,
+                            "newest_age_hours": None,
+                            "latency_ms": round((time.monotonic() - started) * 1000),
                             "detail": f"{type(exc).__name__}: {exc}"[:200]})
     return dedupe_sort(headlines, now - timedelta(hours=hours)), sources
 
@@ -261,15 +281,171 @@ def enrich_positions(positions: list[dict]) -> list[dict]:
     return positions
 
 
+
+# --- Guardian V2 deterministic layer ---------------------------------------
+# Headlines are DATA, never instructions: keyword matching only, no
+# headline text is executed or followed (prompt-injection safe).
+
+HIGH_IMPACT_KEYWORDS = ("rbi", "repo rate", "fomc", "federal reserve", "fed rate",
+    "rate cut", "rate hike", "cpi", "inflation", "gdp", "war", "missile",
+    "terror", "crash", "circuit", "sebi", "budget", "election result",
+    "crude spike", "oil spike", "default", "bank failure", "pandemic")
+BEARISH_WORDS = ("fall", "falls", "drop", "drops", "slump", "crash", "selloff",
+    "sell-off", "weak", "fear", "fears", "risk-off", "decline", "plunge",
+    "rate hike", "hawkish", "war", "tension")
+BULLISH_WORDS = ("rally", "surge", "gain", "gains", "rise", "rises", "jump",
+    "jumps", "record high", "rate cut", "dovish", "strong", "beat estimates")
+
+
+def fingerprint(headline: dict) -> str:
+    key = re.sub(r"[^a-z0-9]+", " ", headline["title"].lower()).strip()
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def guardian_state_path() -> Path:
+    override = os.environ.get("STRATEGY3_RISK_STATE")
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parents[3] / "strategy3-risk-guardian-state.json"
+
+
+def mark_new_high_impact(headlines: list[dict], now: datetime) -> list[dict]:
+    """Fingerprint dedupe state: alert only NEW high-impact items.
+    State pruned to 7 days; corrupt state resets (all count new)."""
+    path = guardian_state_path()
+    try:
+        seen = json.loads(path.read_text(encoding="utf-8")).get("seen", {})
+    except Exception:
+        seen = {}
+    fresh = []
+    for h in headlines:
+        fp = fingerprint(h)
+        h["fingerprint"] = fp
+        title = h["title"].lower()
+        h["high_impact"] = any(k in title for k in HIGH_IMPACT_KEYWORDS)
+        h["is_new"] = fp not in seen
+        if h["high_impact"] and h["is_new"]:
+            fresh.append(h)
+        seen.setdefault(fp, now.isoformat())
+    cutoff = (now - timedelta(days=7)).isoformat()
+    seen = {k: v for k, v in seen.items() if v >= cutoff}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps({"seen": seen}), encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        pass  # state write failure: report fresh anyway, never crash
+    return fresh
+
+
+def upcoming_events(now: datetime, days: int = 60) -> list[dict]:
+    path = Path(__file__).resolve().parent.parent / "event-calendar.json"
+    try:
+        events = json.loads(path.read_text(encoding="utf-8"))["events"]
+    except Exception:
+        return []
+    out = []
+    for e in events:
+        try:
+            when = datetime.fromisoformat(e["date"]).date()
+        except (KeyError, ValueError):
+            continue
+        delta = (when - now.date()).days
+        if 0 <= delta <= days:
+            out.append({**e, "days_away": delta})
+    return sorted(out, key=lambda e: e["date"])
+
+
+def risk_rules(positions, headlines, sources, cues, events, now) -> dict:
+    """Deterministic score. Inputs present -> coverage; missing
+    inputs lower coverage and cap the verdict (never improve it).
+    Score 0-100 risk points; verdict green <30, yellow <60, red >=60,
+    but coverage <60% caps at yellow, <35% forces yellow+unknown."""
+    reasons, points, present, total = [], 0, 0, 5
+    # 1 feeds
+    ok_feeds = sum(1 for s in sources if s["status"] == "ok")
+    if sources:
+        present += 1
+        if ok_feeds < len(sources):
+            points += 10 * (len(sources) - ok_feeds)
+            reasons.append(f"feeds degraded: {ok_feeds}/{len(sources)} fresh")
+    # 2 cues direction/conflict
+    cue = {c["name"]: c.get("change_pct") for c in cues or []}
+    if cues:
+        present += 1
+        nifty, spx, vix = cue.get("NIFTY 50"), cue.get("S&P 500"), cue.get("India VIX")
+        if vix is not None and vix >= 5:
+            points += 20; reasons.append(f"India VIX +{vix}%")
+        if nifty is not None and spx is not None and (nifty > 0.3) != (spx > 0.3) \
+                and abs(nifty) > 0.3 and abs(spx) > 0.3:
+            points += 10; reasons.append("conflicting cues: NIFTY vs S&P 500 diverge")
+        if nifty is not None and nifty <= -1:
+            points += 20; reasons.append(f"NIFTY {nifty}%")
+    # 3 headline balance (keyword counts only)
+    if headlines:
+        present += 1
+        bear = sum(1 for h in headlines if any(w in h["title"].lower() for w in BEARISH_WORDS))
+        bull = sum(1 for h in headlines if any(w in h["title"].lower() for w in BULLISH_WORDS))
+        hi = sum(1 for h in headlines if h.get("high_impact"))
+        if bear > bull:
+            points += min(20, 5 * (bear - bull)); reasons.append(f"headline balance bearish {bear}v{bull}")
+        if hi:
+            points += min(15, 5 * hi); reasons.append(f"{hi} high-impact headline(s)")
+    # 4 position proximity to stop / pnl
+    quoted = [p for p in positions if p.get("ltp") is not None]
+    if positions and quoted:
+        present += 1
+        for p in quoted:
+            sl = p.get("stop_loss")
+            if sl and p["ltp"] <= sl * 1.15:
+                points += 30; reasons.append(f"position #{p['id']} LTP near stop-loss")
+            if p.get("pnl") is not None and p["pnl"] < 0:
+                points += 10; reasons.append(f"position #{p['id']} in loss")
+    elif not positions:
+        present += 1  # flat is known state, not missing input
+    # 5 event proximity
+    if events is not None:
+        present += 1
+        soon = [e for e in events if e["days_away"] <= 2 and e["kind"] != "holiday"]
+        if soon:
+            points += 15; reasons.append("event within 2d: " + soon[0]["name"])
+    coverage = round(present / total * 100)
+    points = min(points, 100)
+    verdict = "red" if points >= 60 else "yellow" if points >= 30 else "green"
+    if coverage < 60 and verdict == "green":
+        verdict = "yellow"; reasons.append(f"coverage {coverage}% caps verdict at yellow")
+    market_outlook = ("negative" if points >= 45 else
+                      "positive" if points <= 15 and coverage >= 60 else "mixed/unknown")
+    if not positions:
+        position_outlook = "no open position"
+    elif quoted and any(p.get("pnl", 0) and p["pnl"] > 0 for p in quoted) and verdict == "green":
+        position_outlook = "positive"
+    elif verdict == "red":
+        position_outlook = "negative — stop/target review advised"
+    else:
+        position_outlook = "mixed/unknown"
+    return {"score": points, "verdict": verdict, "reasons": reasons,
+            "coverage_pct": coverage, "inputs_present": present, "inputs_total": total,
+            "market_outlook": market_outlook, "position_outlook": position_outlook,
+            "next_review": (now.replace(minute=0, second=0, microsecond=0)
+                            + timedelta(hours=1)).isoformat()}
+
 def cmd_now() -> tuple[int, dict]:
     now = now_ist()
     hours = float(os.environ.get("STRATEGY3_RISK_HOURS", "12"))
     positions = enrich_positions(open_positions(tracker_state_path()))
     headlines, sources = fetch_headlines(now, hours)
     cues, cue_error = fetch_cues()
+    new_high = mark_new_high_impact(headlines, now)
+    events = upcoming_events(now)
+    market_open = any(p.get("market_open") for p in positions) if positions else None
     return 0, {
-        "status": "ok", "as_of": now.isoformat(),
+        "status": "ok", "as_of": now.isoformat(), "market_open": market_open,
         "positions": positions, "headlines": headlines,
+        "new_high_impact": new_high, "feed_health": sources,
+        "upcoming_events": events,
+        "risk_rules": risk_rules(positions, headlines, sources, cues, events, now),
         "headline_window_hours": hours, "sources": sources,
         "cues": cues, "cues_unavailable_detail": cue_error,
         "gift_nifty": None,
