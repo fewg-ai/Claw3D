@@ -142,7 +142,8 @@ const plan = JSON.parse(s.office["ws://fewg-openclaw:18789"].companyPlanJson);
 const roleIds = plan.roles.map((r) => r.id);
 for (const [id, skill] of [["strategy3-picker", "strategy3-picker"],
                            ["strategy3-tracker", "strategy3-tracker"],
-                           ["strategy3-risk-guardian", "strategy3-risk-guardian"]]) {
+                           ["strategy3-risk-guardian", "strategy3-risk-guardian"],
+                           ["strategy3-researcher", "strategy3-researcher"]]) {
   const e = entries[id];
   assert.ok(e, id + " not seeded");
   assert.equal(e.workspace, "/home/node/.openclaw/workspace-" + id);
@@ -165,6 +166,8 @@ assert.ok(s.office["ws://fewg-openclaw:18789"].companyRoleTitles
   .includes("Strategy 3 Tracker"), "tracker title missing");
 assert.ok(s.office["ws://fewg-openclaw:18789"].companyRoleTitles
   .includes("Strategy 3 Risk Guardian"), "risk guardian title missing");
+assert.ok(s.office["ws://fewg-openclaw:18789"].companyRoleTitles
+  .includes("Strategy 3 Researcher"), "researcher title missing");
 const approvals = read("/home/node/.openclaw/exec-approvals.json");
 assert.deepEqual(approvals.agents["strategy3-picker"], {
   security: "allowlist", ask: "on-miss",
@@ -175,6 +178,11 @@ assert.deepEqual(approvals.agents["strategy3-risk-guardian"], {
   security: "allowlist", ask: "on-miss",
   allowlist: [{ pattern: "python3",
     argPattern: "^skills/strategy3-risk-guardian/scripts/run\\.py --now$" }],
+});
+assert.deepEqual(approvals.agents["strategy3-researcher"], {
+  security: "allowlist", ask: "on-miss",
+  allowlist: [{ pattern: "python3",
+    argPattern: "^skills/strategy3-researcher/scripts/run\\.py --now$" }],
 });
 assert.deepEqual(approvals.agents["strategy3-tracker"], {
   security: "allowlist", ask: "on-miss",
@@ -272,7 +280,8 @@ const c = JSON.parse(require("fs").readFileSync("/home/node/.openclaw/openclaw.j
 const left = (c.bindings || []).filter((b) => b.agentId.startsWith("strategy3-"));
 if (left.length) throw new Error("strategy3 bindings seeded without ids: " + JSON.stringify(left));
 if (!c.agents.entries["strategy3-picker"] || !c.agents.entries["strategy3-tracker"] ||
-    !c.agents.entries["strategy3-risk-guardian"]) {
+    !c.agents.entries["strategy3-risk-guardian"] ||
+    !c.agents.entries["strategy3-researcher"]) {
   throw new Error("strategy3 agents lost when topic ids unset");
 }'
 export FEWG_TELEGRAM_STRATEGY3_GROUP_ID="$saved_group"

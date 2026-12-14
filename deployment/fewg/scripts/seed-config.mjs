@@ -528,6 +528,7 @@ if (mode === "openclaw") {
         ["strategy3-picker", "Strategy 3 Picker", "strategy3-picker"],
         ["strategy3-tracker", "Strategy 3 Tracker", "strategy3-tracker"],
         ["strategy3-risk-guardian", "Strategy 3 Risk Guardian", "strategy3-risk-guardian"],
+        ["strategy3-researcher", "Strategy 3 Researcher", "strategy3-researcher"],
       ].map(([id, name, skillKey]) => [
         id,
         {
@@ -726,6 +727,17 @@ if (mode === "openclaw") {
         },
       ],
     },
+    "strategy3-researcher": {
+      ...((approvals.agents || {})["strategy3-researcher"] || {}),
+      security: "allowlist",
+      ask: "on-miss",
+      allowlist: [
+        {
+          pattern: "python3",
+          argPattern: "^skills/strategy3-researcher/scripts/run\\.py --now$",
+        },
+      ],
+    },
     "strategy3-tracker": {
       ...((approvals.agents || {})["strategy3-tracker"] || {}),
       security: "allowlist",
@@ -815,6 +827,7 @@ if (mode === "openclaw") {
     ["strategy3-picker", "/home/node/.openclaw/workspace-strategy3-picker"],
     ["strategy3-tracker", "/home/node/.openclaw/workspace-strategy3-tracker"],
     ["strategy3-risk-guardian", "/home/node/.openclaw/workspace-strategy3-risk-guardian"],
+    ["strategy3-researcher", "/home/node/.openclaw/workspace-strategy3-researcher"],
     ["strike-picker", "/home/node/.openclaw/workspace-strike-picker"],
     ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
     ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
@@ -1267,6 +1280,27 @@ if (mode === "openclaw") {
         commandMode: "ask",
       },
       {
+        id: "strategy3-researcher",
+        title: "Strategy 3 Researcher",
+        purpose:
+          "Deterministic market-favourability scoring and scenario evidence for open Strategy 3 positions: spot vs pivot, target/stop distance, VIX, global cues, news lexicon, events, theta. Evidence only, no orders, no guaranteed probabilities.",
+        soul: "Evidence-first and sceptical. Missing data lowers confidence, never raises it.",
+        responsibilities: [
+          "Run the strategy3-researcher skill's approved --now command when the owner asks hold/exit or favourability",
+          "Report score/coverage/factors verbatim; probabilities only from recorded backtest evidence",
+          "Keep output owner-only, WITHHELD; never place or imply an order",
+        ],
+        collaborators: ["strategy3-risk-guardian", "strategy3-tracker", "Fewg team"],
+        tools: ["python3 skills/strategy3-researcher/scripts/run.py --now"],
+        heartbeat: [],
+        emoji: "🔬",
+        creature: "strategy researcher",
+        vibe: "evidence-first, sceptical",
+        userContext:
+          "strategy3-researcher is an employee agent of Fewg in Strategy Research, working on the Production floor.",
+        commandMode: "ask",
+      },
+      {
         id: "pooja-priest",
         title: "Pooja Priest",
         purpose:
@@ -1302,7 +1336,7 @@ if (mode === "openclaw") {
       title: "Fewg Headquarters",
       companyName: "Fewg",
       companyPrompt:
-        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report; 915-builder, Strategy Builder authoring overnight-options specs that Muse challenges before any experiment runs; 915-backtester, Strategy Backtester executing frozen Challenger-READY specs deterministically and publishing ledgers and reports; strategy3-picker, Strategy 3 Picker reporting owner-only Strike/Buy@/Target candidates with spot levels; strategy3-tracker, Strategy 3 Tracker tracking owner-confirmed bought positions and alerting target/stop-loss crossings; strategy3-risk-guardian, Strategy 3 Risk Guardian watching news and global cues for risk to open positions.",
+        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report; 915-builder, Strategy Builder authoring overnight-options specs that Muse challenges before any experiment runs; 915-backtester, Strategy Backtester executing frozen Challenger-READY specs deterministically and publishing ledgers and reports; strategy3-picker, Strategy 3 Picker reporting owner-only Strike/Buy@/Target candidates with spot levels; strategy3-tracker, Strategy 3 Tracker tracking owner-confirmed bought positions and alerting target/stop-loss crossings; strategy3-risk-guardian, Strategy 3 Risk Guardian watching news and global cues for risk to open positions; strategy3-researcher, Strategy 3 Researcher scoring market favourability and scenario evidence for open positions.",
       companyImprovedBrief:
         "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable. The jega-monitor evaluates each completed trading day under the frozen 14:30 NIFTY Call paper rule and publishes the updated ledger and report; paper evidence only. The 915-builder pre-registers overnight-options hypotheses as exact frozen specs and Muse challenges them to a BLOCKED or READY verdict; research only, no orders. The 915-backtester runs only READY specs through its deterministic runner on completed-day Dhan bridge candles and publishes ledgers and reports; paper evidence only. The strategy3-picker reports on-demand owner-only Strategy 3 candidates and the strategy3-tracker tracks owner-confirmed bought positions with target/stop-loss alerts; deterministic scripts over read-only Dhan data, publishable:false and WITHHELD, no orders.",
       companySummary: fewgCompanyPlan.summary,
@@ -1319,6 +1353,7 @@ if (mode === "openclaw") {
         "Strategy 3 Picker",
         "Strategy 3 Tracker",
         "Strategy 3 Risk Guardian",
+        "Strategy 3 Researcher",
         "Pooja Priest",
       ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),
