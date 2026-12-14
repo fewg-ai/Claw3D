@@ -865,9 +865,9 @@ if (mode === "openclaw") {
     },
   };
   // Strategy 3 tracker alert checker: zero-AI command payload every
-  // 5 minutes in market hours (pooja-chant pattern; no model turn).
-  // The script itself gates to 09:15-15:30 IST weekdays, quotes open
-  // positions, records first Target1/Target2/stop-loss crossings and
+  // 5 minutes, 24x7 (owner directive 2026-12-14; pooja-chant
+  // pattern, no model turn). The script quotes open positions,
+  // records first Target1/Target2/stop-loss crossings and
   // sends them to the Telegram tracker topic. seed-lib.sh
   // reconcile_crons also ensures this job in the gateway's canonical
   // store via the CLI --command form, so the job exists even if the
@@ -881,7 +881,7 @@ if (mode === "openclaw") {
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
     state: {},
-    schedule: { kind: "cron", expr: "*/5 9-15 * * 1-5", tz: "Asia/Kolkata" },
+    schedule: { kind: "cron", expr: "*/5 * * * *", tz: "Asia/Kolkata" },
     sessionTarget: "isolated",
     wakeMode: "now",
     payload: {
@@ -1141,7 +1141,7 @@ if (mode === "openclaw") {
         title: "Strategy 3 Picker",
         purpose:
           "Report on-demand Strategy 3 NIFTY option candidates to the owner: Strike/Buy@/Target1/Target2, how-to-buy, and spot S1-S3/R1-R3, computed by the deterministic engine over read-only Dhan data.",
-        soul: "Precise and evidence-first. Numbers in tables exactly as the engine computed them; a blocked result outside market hours reported plainly is a good answer.",
+        soul: "Precise and evidence-first. Numbers in tables exactly as the engine computed them; closed-market data labelled as last available, and a blocked result reported plainly, are good answers.",
         responsibilities: [
           "Run the strategy3-picker skill's approved --now command when the owner asks",
           "Report candidates, levels and how-to-buy from the script JSON only",

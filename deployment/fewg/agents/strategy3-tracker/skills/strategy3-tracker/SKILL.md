@@ -21,11 +21,14 @@ Target1 (+50%), Target2 (+100%) and stop-loss (-30%) in the script.
 fewg-strike-engine `/strategy3-quote` endpoint and reports LTP and
 P&L = (ltp - entry) * qty. `--close [id]` stops tracking (no id:
 only when exactly one position is open). `--check-alerts` is the
-zero-AI cron form: in market hours it detects the first
-Target1/Target2/stop-loss crossing per position, records it in
-state (no repeat spam) and sends it to the Telegram tracker topic
-when the topic ids are configured; outside market hours or on a
-blocked quote it alerts nothing and returns clean JSON.
+zero-AI cron form, running every 5 minutes 24x7: it detects the
+first Target1/Target2/stop-loss crossing per position, records it
+in state (no repeat spam) and sends it to the Telegram tracker
+topic when the topic ids are configured; on a blocked or
+unavailable quote it alerts nothing, does not crash, and returns
+clean JSON (the next check retries). `--status` rows carry the
+quote's `market_open`; when false, label the row `Market closed —
+last available data as of <as_of>`, never as live.
 
 State lives in `strategy3-tracker-state.json` in this workspace and
 survives redeploys (the seed copy never deletes extra workspace

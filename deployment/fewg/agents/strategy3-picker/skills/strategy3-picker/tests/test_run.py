@@ -60,13 +60,27 @@ class PickerTest(unittest.TestCase):
         self.assertEqual(out["publication_state"], "WITHHELD")
         self.assertEqual(out["modelCalls"], 0)
 
+    def test_market_closed_last_data_passthrough(self):
+        # 24x7: closed market returns last available data with
+        # market_open false; the script passes it through unchanged
+        # (agent labels it) and how_to_buy is built as usual.
+        payload = json.loads(json.dumps(ENGINE_OK))
+        payload["market_open"] = False
+        payload["as_of"] = "2026-12-14T15:30:00+05:30"
+        code, out = self.invoke(lambda: (200, payload))
+        self.assertEqual(code, 0, out)
+        self.assertFalse(out["market_open"])
+        self.assertEqual(out["as_of"], "2026-12-14T15:30:00+05:30")
+        self.assertIn("65 qty (1 lot)", out["candidates"][0]["how_to_buy"])
+        self.assertFalse(out["publishable"])
+
     def test_blocked_exit_3(self):
         code, out = self.invoke(lambda: (200, {
-            "status": "blocked", "reason": "market_closed",
-            "detail": "outside market hours",
+            "status": "blocked", "reason": "data_unavailable",
+            "detail": "no chain data",
             "publishable": False, "publication_state": "WITHHELD"}))
         self.assertEqual(code, 3)
-        self.assertEqual(out["reason"], "market_closed")
+        self.assertEqual(out["reason"], "data_unavailable")
 
     def test_transport_failure_exit_5(self):
         def boom():

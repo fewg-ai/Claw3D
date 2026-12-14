@@ -389,6 +389,23 @@ if [ "$chant_count" -eq 1 ] && [ "$disk_count" -eq 1 ] && [ "$jega_count" -eq 1 
 else
   fail "cron duplicates: pooja chant x$chant_count, pop-amma disk x$disk_count, jega-monitor strategy x$jega_count, strategy3-tracker alert x$tracker_count (expected 1 each)"
 fi
+# Strategy 3 tracker alerts run 24x7 (owner directive 2026-12-14):
+# the single tracker job's schedule must be every 5 minutes, all day.
+if printf '%s' "$chant_cron" | python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+jobs = doc.get("jobs", doc) if isinstance(doc, dict) else doc
+tracker = [j for j in jobs if isinstance(j, dict)
+           and j.get("name") == "strategy3-tracker alert check"]
+assert len(tracker) == 1, tracker
+schedule = tracker[0].get("schedule") or {}
+expr = schedule.get("expr") if isinstance(schedule, dict) else schedule
+assert expr == "*/5 * * * *", schedule
+'; then
+  pass "strategy3-tracker alert cron schedule is 24x7 (*/5 * * * *)"
+else
+  fail "strategy3-tracker alert cron schedule is not 24x7 (expected */5 * * * *)"
+fi
 if contains "$chant_cron" "pooja priest hanuman chant" &&
    "${COMPOSE[@]}" exec -T fewg-openclaw node /home/node/.openclaw/scripts/pooja-chant.mjs >/dev/null 2>&1 &&
    "${COMPOSE[@]}" exec -T fewg-openclaw node /home/node/.openclaw/scripts/pooja-chant.mjs --verify >/dev/null 2>&1; then

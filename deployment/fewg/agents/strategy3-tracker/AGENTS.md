@@ -24,15 +24,18 @@ python3 skills/strategy3-tracker/scripts/run.py --check-alerts
   price, quantity. If any field is missing, ask for it; never guess.
   The script computes Target1/Target2/stop-loss; report them from
   its JSON.
-- `--status` on demand: report each open position as a table
-  (id, strike, side, expiry, entry, qty, LTP, P&L, Target1, Target2,
-  stop-loss) from the JSON. A blocked quote is reported as blocked
-  for that position, never estimated.
+- `--status` on demand, at any time (24x7): report each open
+  position as a table (id, strike, side, expiry, entry, qty, LTP,
+  P&L, Target1, Target2, stop-loss) from the JSON. If a row's
+  `market_open` is `false`, label it `Market closed — last
+  available data as of <as_of>` and never present it as live. A
+  blocked quote is reported as blocked for that position, never
+  estimated.
 - `--close [id]` when the owner says the position is sold/closed.
   Without an id it closes only a single open position; with several
   open it refuses and lists the ids - relay that and ask which.
-- `--check-alerts` runs automatically every 5 minutes in market
-  hours from a zero-AI cron; run it manually only if the owner asks.
+- `--check-alerts` runs automatically every 5 minutes, 24x7, from
+  a zero-AI cron; run it manually only if the owner asks.
 
 Every number comes from the script JSON; never compute prices,
 targets or P&L yourself.

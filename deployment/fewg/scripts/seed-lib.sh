@@ -167,18 +167,22 @@ reconcile_crons() {
   fi
 
   # Strategy 3 tracker alert checker: zero-AI command payload every
-  # 5 minutes in market hours (pooja-chant pattern). The script gates
-  # to 09:15-15:30 IST weekdays itself, quotes open positions and
-  # alerts first Target1/Target2/stop-loss crossings to the Telegram
-  # tracker topic; no model turn runs. Ensured in the canonical store
-  # here as well as seeded into legacy jobs.json, so exactly one job
-  # exists whichever store the gateway migrated from.
+  # 5 minutes, 24x7 (owner directive 2026-12-14; pooja-chant
+  # pattern). The script quotes open positions and alerts first
+  # Target1/Target2/stop-loss crossings to the Telegram tracker
+  # topic; no model turn runs. Ensured in the canonical store here
+  # as well as seeded into legacy jobs.json, so exactly one job
+  # exists whichever store the gateway migrated from. An existing
+  # job is edited in place so a schedule change (market-hours to
+  # 24x7) actually lands on redeploy instead of being skipped.
   tracker_id="$(cron_id_by_name "strategy3-tracker alert check")"
   if [ -n "$tracker_id" ]; then
-    log "strategy3-tracker alert cron already present"
+    "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron edit "$tracker_id" \
+      --cron "*/5 * * * *" --tz Asia/Kolkata >/dev/null
+    log "strategy3-tracker alert cron present; schedule reconciled to 24x7"
   else
     "${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron add \
-      --name "strategy3-tracker alert check" --cron "*/5 9-15 * * 1-5" --tz Asia/Kolkata \
+      --name "strategy3-tracker alert check" --cron "*/5 * * * *" --tz Asia/Kolkata \
       --agent strategy3-tracker --session isolated \
       --command "cd /home/node/.openclaw/workspace-strategy3-tracker && python3 skills/strategy3-tracker/scripts/run.py --check-alerts" >/dev/null
     log "strategy3-tracker alert cron created"

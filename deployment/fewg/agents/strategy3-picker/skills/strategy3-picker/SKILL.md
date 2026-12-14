@@ -15,14 +15,18 @@ python3 skills/strategy3-picker/scripts/run.py --now
 The script POSTs `{}` to the internal fewg-strike-engine
 `/strategy3-pick` endpoint (read-only Dhan data behind the engine;
 the gateway reaches it on the internal department network) and
-prints one JSON object: `status`, `as_of`, `spot`, `prev_close`,
+prints one JSON object: `status`, `market_open`, `as_of`, `spot`, `prev_close`,
 `day_change_pct`, `direction`, `side`, `expiry`, `current_expiry`,
 `pivots` (pivot, s1-s3, r1-r3), `candidates` (rank, strike, side,
 expiry, ltp, bid, ask, volume, oi, buy_at, buy_at_source, target1,
 target2, stop_loss, lot_size, plus a script-built `how_to_buy`
-line), `publishable:false`, `publication_state:"WITHHELD"`. Outside
-market hours or when data is unavailable it returns `blocked` with
-a reason.
+line), `publishable:false`, `publication_state:"WITHHELD"`. It runs
+24x7: outside market hours the engine returns the last available
+data with `market_open:false` — label the report's first line
+`Market closed — last available data as of <as_of>` and never
+present closed-market figures as live. When data is unavailable
+it returns `blocked` with a reason; when no candidate qualifies,
+say so honestly and never pad.
 
 Rules:
 - Every figure comes from the engine JSON. Never compute or estimate

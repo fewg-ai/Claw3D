@@ -150,16 +150,47 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual((code, out["alerts"]), (0, []))
         self.assertEqual(self.sent, [])
 
-    def test_outside_market_hours_no_quote_no_alert(self):
+    def test_alerts_run_24x7_outside_market_hours(self):
+        # Owner directive 2026-12-14: no time/day gate. A crossing at
+        # 08:00 IST (pre-market) and on a Sunday night both alert.
         self.invoke(ADD)
         with mock.patch.dict(os.environ,
                              {"STRATEGY3_NOW_ISO": "2026-12-14T08:00:00+05:30"}):
-            def exploding_quote(*_args):
-                raise AssertionError("quote must not run outside market hours")
-            code, out = self.invoke(["--check-alerts"], quote=exploding_quote)
+            code, out = self.invoke(["--check-alerts"], quote=self.quote_at(54.0))
         self.assertEqual(code, 0, out)
-        self.assertFalse(out["market_hours"])
-        self.assertEqual(out["alerts"], [])
+        self.assertEqual([a["kind"] for a in out["alerts"]], ["target1"])
+        self.assertNotIn("market_hours", out)
+        with mock.patch.dict(os.environ,
+                             {"STRATEGY3_NOW_ISO": "2026-12-20T23:45:00+05:30"}):
+            code, out = self.invoke(["--check-alerts"], quote=self.quote_at(80.0))
+        self.assertEqual(code, 0, out)
+        self.assertEqual([a["kind"] for a in out["alerts"]], ["target2"])
+
+    def test_blocked_quote_outside_hours_record_only_no_crash(self):
+        self.invoke(ADD)
+        blocked = lambda expiry, strike, side: {
+            "status": "blocked", "reason": "data_unavailable",
+            "market_open": False}
+        with mock.patch.dict(os.environ,
+                             {"STRATEGY3_NOW_ISO": "2026-12-20T03:00:00+05:30"}):
+            code, out = self.invoke(["--check-alerts"], quote=blocked)
+        self.assertEqual((code, out["alerts"]), (0, []))
+        self.assertEqual(self.sent, [])
+        # Nothing was marked alerted: a later good quote still alerts.
+        code, out = self.invoke(["--check-alerts"], quote=self.quote_at(54.0))
+        self.assertEqual([a["kind"] for a in out["alerts"]], ["target1"])
+
+    def test_status_passes_market_open_through(self):
+        self.invoke(ADD)
+        closed_quote = lambda expiry, strike, side: {
+            "status": "ok", "expiry": expiry, "strike": strike,
+            "side": side, "ltp": 40.0, "market_open": False,
+            "as_of": "2026-12-14T15:30:00+05:30"}
+        code, out = self.invoke(["--status"], quote=closed_quote)
+        self.assertEqual(code, 0, out)
+        row = out["open_positions"][0]
+        self.assertFalse(row["market_open"])
+        self.assertEqual(row["as_of"], "2026-12-14T15:30:00+05:30")
 
     def test_unconfigured_telegram_records_without_send(self):
         self.invoke(ADD)

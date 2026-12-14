@@ -93,7 +93,9 @@ def up():
     known = {job["id"] for job in store}
     for job in (json.loads(legacy).get("jobs", []) if legacy.strip() else []):
         if job.get("id") not in known:
-            store.append({"id": job["id"], "name": job["name"], "enabled": job.get("enabled", True)})
+            store.append({"id": job["id"], "name": job["name"],
+                      "enabled": job.get("enabled", True),
+                      "schedule": job.get("schedule")})
     save("cron.json", store)
     return 0
 
@@ -109,7 +111,10 @@ def cron(args):
         print(json.dumps({"jobs": store}, indent=2))
         return 0
     if action == "add":
-        store.append({"id": str(uuid.uuid4()), "name": flag_value(args, "--name"), "enabled": True})
+        store.append({"id": str(uuid.uuid4()), "name": flag_value(args, "--name"),
+                      "enabled": True,
+                      "schedule": {"kind": "cron", "expr": flag_value(args, "--cron"),
+                                   "tz": flag_value(args, "--tz")}})
     elif action in ("edit", "disable"):
         job = next((j for j in store if j["id"] == args[1]), None)
         if job is None:
@@ -117,7 +122,11 @@ def cron(args):
         if action == "disable":
             job["enabled"] = False
         else:
-            job["model"] = flag_value(args, "--model")
+            if "--model" in args:
+                job["model"] = flag_value(args, "--model")
+            if "--cron" in args:
+                job["schedule"] = {"kind": "cron", "expr": flag_value(args, "--cron"),
+                                   "tz": flag_value(args, "--tz")}
     else:
         raise SystemExit(f"fake compose: unsupported cron action {action}")
     save("cron.json", store)

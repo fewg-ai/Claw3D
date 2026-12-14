@@ -21,7 +21,7 @@ deleting extra files, so the state file survives redeploys. Writes
 are atomic (temp file + os.replace) under an advisory file lock.
 
 Alerts: --check-alerts runs from a zero-AI gateway command cron
-every 5 minutes in market hours. A first crossing is recorded in
+every 5 minutes, 24x7 (owner directive 2026-12-14). A first crossing is recorded in
 state and, when the Telegram group/topic ids are configured in the
 environment, sent to the tracker topic via the Telegram Bot API
 (token read from the managed token file, never printed or logged).
@@ -44,13 +44,11 @@ import sys
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ENGINE_URL = os.environ.get("FEWG_STRIKE_ENGINE_URL", "http://fewg-strike-engine:8080")
 IST = timezone(timedelta(hours=5, minutes=30), "Asia/Kolkata")
-MARKET_OPEN = time(9, 15)
-MARKET_CLOSE = time(15, 30)
 MAX_SEND_ATTEMPTS = 3
 DEFAULT_TOKEN_FILE = "/home/node/.openclaw/fewg-secrets/telegram-bot-token"
 _TIMEOUT_SECONDS = 15
@@ -69,10 +67,6 @@ def now_ist() -> datetime:
     if override:
         return datetime.fromisoformat(override).astimezone(IST)
     return datetime.now(IST)
-
-
-def in_market_hours(moment: datetime) -> bool:
-    return moment.weekday() < 5 and MARKET_OPEN <= moment.timetz().replace(tzinfo=None) <= MARKET_CLOSE
 
 
 def money(value: float) -> float:
@@ -283,13 +277,15 @@ def cmd_status(path: Path, quote_fn) -> tuple[int, dict]:
         if ltp is None:
             row.update({"ltp": None, "pnl": None, "pnl_pct": None,
                         "quote_status": quote.get("status", "blocked"),
-                        "quote_reason": quote.get("reason")})
+                        "quote_reason": quote.get("reason"),
+                        "market_open": quote.get("market_open")})
         else:
             row.update({
                 "ltp": ltp,
                 "pnl": money((ltp - position["entry_price"]) * position["qty"]),
                 "pnl_pct": money((ltp / position["entry_price"] - 1) * 100),
                 "quote_status": quote.get("status", "ok"),
+                "market_open": quote.get("market_open"),
                 "as_of": quote.get("as_of"),
             })
         rows.append(row)
@@ -332,11 +328,10 @@ def crossed_kind(position: dict, ltp: float) -> str | None:
 
 
 def cmd_check_alerts(path: Path, quote_fn, sender) -> tuple[int, dict]:
+    # 24x7 (owner directive 2026-12-14): no time/day gate. A blocked
+    # or unavailable quote below is record-only (no alert, no crash);
+    # the next 5-minute check retries.
     moment = now_ist()
-    if not in_market_hours(moment):
-        return 0, {"status": "ok", "market_hours": False, "alerts": [],
-                   "detail": "outside market hours; no quote, no alert",
-                   "publishable": False, "publication_state": "WITHHELD"}
     alerts = []
     with locked_state(path) as (state, save):
         for position in state["positions"]:
@@ -367,7 +362,7 @@ def cmd_check_alerts(path: Path, quote_fn, sender) -> tuple[int, dict]:
             position["alerts"].append(record)
             alerts.append(record)
         save()
-    return 0, {"status": "ok", "market_hours": True, "alerts": alerts,
+    return 0, {"status": "ok", "alerts": alerts,
                "publishable": False, "publication_state": "WITHHELD"}
 
 
