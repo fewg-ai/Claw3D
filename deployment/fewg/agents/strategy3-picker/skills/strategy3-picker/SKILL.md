@@ -1,6 +1,6 @@
 ---
 name: strategy3-picker
-description: Strategy 3 NIFTY option picker for the owner - on-demand Strike/Buy@/Target1/Target2 candidates with how-to-buy and spot S1-S3/R1-R3 from the deterministic fewg-strike-engine (read-only Dhan). Owner-only, publishable:false, WITHHELD, no orders.
+description: Strategy 3 NIFTY option picker for the owner - on-demand Strike/Buy@/Target1/Target2 candidates in the ₹1–40 premium band (negative day CE, positive day PE) with how-to-buy and spot S1-S3/R1-R3 from the deterministic fewg-strike-engine (read-only Dhan). Owner-only, publishable:false, WITHHELD, no orders.
 metadata: {"openclaw":{"skillKey":"strategy3-picker","requires":{"bins":["python3"]}}}
 ---
 
