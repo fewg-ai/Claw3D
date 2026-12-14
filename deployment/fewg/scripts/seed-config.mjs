@@ -54,6 +54,68 @@ function telegramAllowFrom(raw) {
   return [...new Set(entries)];
 }
 
+// Strategy 3 Telegram topics (owner-approved 2026-12-14): ONE existing
+// bot, one forum-supergroup topic per agent, routed by top-level
+// bindings match peer {kind:"group", id:"<group>:topic:<id>"}.
+// The ids arrive via the deploy environment exactly like
+// FEWG_TELEGRAM_ALLOW_FROM (VM .env -> deploy.sh export -> seed-lib.sh
+// -e passthrough -> here). All three unset = no bindings and no group
+// config seeded (agents still work in the office); a partial or
+// malformed set fails the seed closed instead of half-routing.
+const STRATEGY3_AGENTS = ["strategy3-picker", "strategy3-tracker"];
+
+function strategy3TelegramIds() {
+  const group = (process.env.FEWG_TELEGRAM_STRATEGY3_GROUP_ID || "").trim();
+  const pickerTopic = (process.env.FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID || "").trim();
+  const trackerTopic = (process.env.FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID || "").trim();
+  if (!group && !pickerTopic && !trackerTopic) return null;
+  if (!/^-[0-9]{1,20}$/.test(group) ||
+      !/^[0-9]{1,20}$/.test(pickerTopic) ||
+      !/^[0-9]{1,20}$/.test(trackerTopic) ||
+      pickerTopic === trackerTopic) {
+    console.error(
+      "FEWG_TELEGRAM_STRATEGY3_GROUP_ID (negative supergroup id), " +
+      "FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID and " +
+      "FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID (distinct numeric topic ids) " +
+      "must be set together or not at all");
+    process.exit(1);
+  }
+  return { group, pickerTopic, trackerTopic };
+}
+
+// Converge the managed Strategy 3 bindings: drop any prior binding
+// for these agents or these exact topic peers, then (when configured)
+// append exactly one binding per topic. Other bindings are preserved.
+function seedStrategy3Bindings(config, ids) {
+  const peers = ids
+    ? [`${ids.group}:topic:${ids.pickerTopic}`, `${ids.group}:topic:${ids.trackerTopic}`]
+    : [];
+  const kept = (Array.isArray(config.bindings) ? config.bindings : []).filter(
+    (binding) =>
+      !STRATEGY3_AGENTS.includes(binding?.agentId) &&
+      !(binding?.match?.channel === "telegram" && peers.includes(binding?.match?.peer?.id)),
+  );
+  if (ids) {
+    kept.push(
+      {
+        agentId: "strategy3-picker",
+        match: { channel: "telegram", peer: { kind: "group", id: peers[0] } },
+      },
+      {
+        agentId: "strategy3-tracker",
+        match: { channel: "telegram", peer: { kind: "group", id: peers[1] } },
+      },
+    );
+    console.log("strategy3 telegram topic bindings seeded (picker + tracker topics)");
+  } else {
+    console.log(
+      "strategy3 telegram topics not configured " +
+      "(FEWG_TELEGRAM_STRATEGY3_* unset); no bindings seeded, agents work in the office");
+  }
+  if (kept.length) config.bindings = kept;
+  else delete config.bindings;
+}
+
 // Re-seeding an unchanged job must not rewrite its timestamps, so two
 // consecutive deploys leave jobs.json byte-identical (#33 item 5).
 function stableCronJob(existing, job) {
@@ -91,6 +153,11 @@ function closeTelegramAccess(scope, rootLevel) {
 function seedTelegram(config) {
   const channels = { ...(config.channels || {}) };
   const prior = channels.telegram || {};
+  const strategy3Ids = strategy3TelegramIds();
+  // Bindings converge whether or not the channel is provisioned: with
+  // no token the channel stays disabled/absent and bindings are inert;
+  // with ids unset any managed binding is removed.
+  seedStrategy3Bindings(config, strategy3Ids);
   if (!existsSync(TELEGRAM_TOKEN_FILE)) {
     if (prior.tokenFile === TELEGRAM_TOKEN_FILE) {
       config.channels = { ...channels, telegram: { ...prior, enabled: false } };
@@ -118,6 +185,40 @@ function seedTelegram(config) {
   const allowFrom = telegramAllowFrom(process.env.FEWG_TELEGRAM_ALLOW_FROM);
   if (allowFrom) telegram.allowFrom = allowFrom;
   if (telegram.dmPolicy === "allowlist" && !(telegram.allowFrom || []).length) telegram.dmPolicy = "pairing";
+  if (strategy3Ids) {
+    // Owner-only group access: groupAllowFrom and the per-group /
+    // per-topic allowFrom reuse the owner allowFrom source above
+    // (seeded env, else the surviving config). Never "*" and never an
+    // open group policy; with no owner known the allowlists stay
+    // empty and nobody can drive the topics (closed, logged).
+    const owner = (telegram.allowFrom || []).filter(
+      (entry) => String(entry).trim() !== "*");
+    telegram.groupPolicy = "allowlist";
+    telegram.groupAllowFrom = owner;
+    const groups = { ...(telegram.groups || {}) };
+    delete groups["*"];
+    const priorGroup = groups[strategy3Ids.group] || {};
+    groups[strategy3Ids.group] = {
+      ...priorGroup,
+      requireMention: false,
+      groupPolicy: "allowlist",
+      allowFrom: owner,
+      topics: {
+        ...(priorGroup.topics || {}),
+        [strategy3Ids.pickerTopic]: { requireMention: false, allowFrom: owner },
+        [strategy3Ids.trackerTopic]: { requireMention: false, allowFrom: owner },
+      },
+    };
+    telegram.groups = groups;
+    console.log(
+      `strategy3 telegram group seeded (allowlist, ${owner.length} owner allowFrom, ` +
+      `picker topic ${strategy3Ids.pickerTopic}, tracker topic ${strategy3Ids.trackerTopic})`);
+    if (!owner.length) {
+      console.log(
+        "WARNING: no owner Telegram id known (FEWG_TELEGRAM_ALLOW_FROM unset); " +
+        "strategy3 topics are allowlisted to nobody until it is set");
+    }
+  }
   config.channels = { ...channels, telegram };
   console.log(
     `telegram channel seeded (tokenFile, dmPolicy ${telegram.dmPolicy}` +
@@ -395,6 +496,41 @@ if (mode === "openclaw") {
       },
       skills: ["jega-monitor"],
     },
+    // Strategy Research: Strategy 3 picker + tracker (owner-approved
+    // 2026-12-14, part of FEWG). Thin faces over deterministic
+    // scripts against the internal fewg-strike-engine (read-only
+    // Dhan, dhan_readonly): the picker reports Strike/Buy@/Target1/
+    // Target2 + how-to-buy + spot S1-S3/R1-R3 on demand; the tracker
+    // stores owner-confirmed bought positions and a zero-AI cron
+    // checker alerts the Telegram tracker topic at +50%/+100%/-30%.
+    // Luna utility model (all maths script-side), explicit one-key
+    // skills allowlists, exec allowlist + on-miss with exact runner
+    // approvals below. Owner-only output, publishable:false /
+    // WITHHELD, no orders, no account APIs.
+    ...Object.fromEntries(
+      [
+        ["strategy3-picker", "Strategy 3 Picker", "strategy3-picker"],
+        ["strategy3-tracker", "Strategy 3 Tracker", "strategy3-tracker"],
+      ].map(([id, name, skillKey]) => [
+        id,
+        {
+          ...((config.agents.entries || {})[id] || {}),
+          name: id,
+          workspace: `/home/node/.openclaw/workspace-${id}`,
+          agentDir: `/home/node/.openclaw/agents/${id}/agent`,
+          identity: { name, theme: "Strategy research" },
+          model: {
+            primary: "openai/gpt-6-luna",
+            fallbacks: ["openai/gpt-5-mini", "openai/gpt-6-astra"],
+          },
+          tools: {
+            alsoAllow: ["exec", "process", "session_status"],
+            exec: { security: "allowlist", ask: "on-miss", host: "gateway" },
+          },
+          skills: [skillKey],
+        },
+      ]),
+    ),
     // Strike Pickers department (replay by default; live lookup is
     // controlled by the separate Dhan-readonly deployment profile). Each agent is
     // a thin office face over the deterministic fewg-strike-engine
@@ -546,6 +682,46 @@ if (mode === "openclaw") {
         },
       ],
     },
+    // Strategy 3: picker has one exact command; tracker takes the
+    // bounded --add form (date, strike, CE/PE, entry price, qty),
+    // --status, --close [id] and --check-alerts. Anything else asks
+    // a human (on-miss). Same executable-glob + argPattern form as
+    // jega-monitor (path-selector rule).
+    "strategy3-picker": {
+      ...((approvals.agents || {})["strategy3-picker"] || {}),
+      security: "allowlist",
+      ask: "on-miss",
+      allowlist: [
+        {
+          pattern: "python3",
+          argPattern: "^skills/strategy3-picker/scripts/run\\.py --now$",
+        },
+      ],
+    },
+    "strategy3-tracker": {
+      ...((approvals.agents || {})["strategy3-tracker"] || {}),
+      security: "allowlist",
+      ask: "on-miss",
+      allowlist: [
+        {
+          pattern: "python3",
+          argPattern:
+            "^skills/strategy3-tracker/scripts/run\\.py --add [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]+ (CE|PE) [0-9]+(\\.[0-9]{1,2})? [0-9]+$",
+        },
+        {
+          pattern: "python3",
+          argPattern: "^skills/strategy3-tracker/scripts/run\\.py --status$",
+        },
+        {
+          pattern: "python3",
+          argPattern: "^skills/strategy3-tracker/scripts/run\\.py --close( [0-9]+)?$",
+        },
+        {
+          pattern: "python3",
+          argPattern: "^skills/strategy3-tracker/scripts/run\\.py --check-alerts$",
+        },
+      ],
+    },
     // Strike Picker live lookup has one exact command. Replay stays
     // available through bounded argument patterns; other agents keep
     // their script-only allowlists. Anything else asks a human.
@@ -587,6 +763,10 @@ if (mode === "openclaw") {
   // from the deployment package, mounted read-only at /fewg-agents.
   // Copy recursively: Strike workspaces carry skills/<key>/ trees.
   // Seed wins over runtime edits on every deploy (existing behavior).
+  // copyTree only overwrites same-named files and never deletes, so
+  // runtime state files with no source counterpart survive redeploys
+  // (strategy3-tracker-state.json in the tracker workspace relies on
+  // this; tests/seed-race.sh asserts it).
   const copyTree = (src, dest) => {
     mkdirSync(dest, { recursive: true });
     for (const entry of readdirSync(src, { withFileTypes: true })) {
@@ -604,6 +784,8 @@ if (mode === "openclaw") {
     ["jega-monitor", "/home/node/.openclaw/workspace-jega-monitor"],
     ["915-builder", "/home/node/.openclaw/workspace-915-builder"],
     ["915-backtester", "/home/node/.openclaw/workspace-915-backtester"],
+    ["strategy3-picker", "/home/node/.openclaw/workspace-strategy3-picker"],
+    ["strategy3-tracker", "/home/node/.openclaw/workspace-strategy3-tracker"],
     ["strike-picker", "/home/node/.openclaw/workspace-strike-picker"],
     ["strike-checker", "/home/node/.openclaw/workspace-strike-checker"],
     ["strike-improver", "/home/node/.openclaw/workspace-strike-improver"],
@@ -682,13 +864,44 @@ if (mode === "openclaw") {
         "Run the daily jega-strategy check now: execute `python3 skills/jega-monitor/scripts/run.py --daily`, then report per AGENTS.md (date(s) evaluated, signal or no-signal with checkpoint/prior15, priced-trade details when present, running forward tally and gate progress x/30, commit SHA and report link). On error, report the detail verbatim and stop.",
     },
   };
+  // Strategy 3 tracker alert checker: zero-AI command payload every
+  // 5 minutes in market hours (pooja-chant pattern; no model turn).
+  // The script itself gates to 09:15-15:30 IST weekdays, quotes open
+  // positions, records first Target1/Target2/stop-loss crossings and
+  // sends them to the Telegram tracker topic. seed-lib.sh
+  // reconcile_crons also ensures this job in the gateway's canonical
+  // store via the CLI --command form, so the job exists even if the
+  // legacy jobs.json migration drops this seed entry.
+  const trackerJobId = "strategy3-tracker-alert-check";
+  const trackerJob = {
+    id: trackerJobId,
+    name: "strategy3-tracker alert check",
+    enabled: true,
+    agentId: "strategy3-tracker",
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+    state: {},
+    schedule: { kind: "cron", expr: "*/5 9-15 * * 1-5", tz: "Asia/Kolkata" },
+    sessionTarget: "isolated",
+    wakeMode: "now",
+    payload: {
+      kind: "command",
+      argv: [
+        "sh",
+        "-lc",
+        "cd /home/node/.openclaw/workspace-strategy3-tracker && python3 skills/strategy3-tracker/scripts/run.py --check-alerts",
+      ],
+    },
+    delivery: { mode: "none" },
+  };
   cron.jobs = [
-    ...jobs.filter((j) => j.id !== jobId && j.id !== jegaJobId),
+    ...jobs.filter((j) => j.id !== jobId && j.id !== jegaJobId && j.id !== trackerJobId),
     stableCronJob(jobs.find((j) => j.id === jobId), dailyJob),
     stableCronJob(jobs.find((j) => j.id === jegaJobId), jegaJob),
+    stableCronJob(jobs.find((j) => j.id === trackerJobId), trackerJob),
   ];
   writeJson(cronPath, cron);
-  console.log("openclaw.json seeded (no heartbeat monitor, tools minimal, pop-amma + jega-monitor daily crons)");
+  console.log("openclaw.json seeded (no heartbeat monitor, tools minimal, pop-amma + jega-monitor daily crons, strategy3-tracker alert cron)");
 } else if (mode === "claw3d") {
   const path = "/data/openclaw/claw3d/settings.json";
   const settings = readJson(path);
@@ -742,7 +955,7 @@ if (mode === "openclaw") {
   const fewgCompanyPlan = {
     companyName: "Fewg",
     summary:
-      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver, technical-evaluator) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; the technical-evaluator grades a checked live pick with rule-based entry cap, stop-loss, target and justification. All output is diagnostic and non-publishable. The jega-monitor keeps the daily paper-strategy record for the frozen 14:30 NIFTY Call benchmark (sanjaiAI/jega-strategy issue #9) current, evaluating each completed trading day and publishing the ledger and report. The 915-builder runs the Builder side of the Builder-Challenger debate for the 915-jackpot overnight-options research (sanjaiAI/915-jackpot): the Builder pre-registers exact strategy specs, Muse (outside this office) challenges them, and nothing advances without a zero-blocker verdict and owner finalization. The 915-backtester executes only frozen Challenger-READY specs through a deterministic runner over completed-day Dhan bridge candles and publishes the ledgers and reports; research/paper evidence only. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
+      "Fewg is the company operating this office. pop-amma is its housekeeping employee agent, responsible for daily server disk health checks and housekeeping reports. The Strike Pickers department (strike-picker, strike-checker, strike-improver, technical-evaluator) evaluates labelled replays and, when enabled, read-only current NIFTY data. CE and PE strikes are selected separately; the technical-evaluator grades a checked live pick with rule-based entry cap, stop-loss, target and justification. All output is diagnostic and non-publishable. The jega-monitor keeps the daily paper-strategy record for the frozen 14:30 NIFTY Call benchmark (sanjaiAI/jega-strategy issue #9) current, evaluating each completed trading day and publishing the ledger and report. The 915-builder runs the Builder side of the Builder-Challenger debate for the 915-jackpot overnight-options research (sanjaiAI/915-jackpot): the Builder pre-registers exact strategy specs, Muse (outside this office) challenges them, and nothing advances without a zero-blocker verdict and owner finalization. The 915-backtester executes only frozen Challenger-READY specs through a deterministic runner over completed-day Dhan bridge candles and publishes the ledgers and reports; research/paper evidence only. The strategy3-picker reports on-demand Strategy 3 NIFTY option candidates (Strike/Buy@/Target1/Target2, how-to-buy, spot S1-S3/R1-R3) to the owner only, and the strategy3-tracker tracks owner-confirmed bought positions and alerts Target1 (+50%), Target2 (+100%) and stop-loss (-30%) crossings; both are deterministic-script faces over read-only Dhan data, publishable:false and WITHHELD, with no orders. The pooja-priest keeps continuous Hanuman pooja on the Production floor.",
     sharedRules: [
       "Keep updates concise, practical, and action-oriented.",
       "Report problems early with evidence; humans decide on changes.",
@@ -924,6 +1137,48 @@ if (mode === "openclaw") {
         commandMode: "ask",
       },
       {
+        id: "strategy3-picker",
+        title: "Strategy 3 Picker",
+        purpose:
+          "Report on-demand Strategy 3 NIFTY option candidates to the owner: Strike/Buy@/Target1/Target2, how-to-buy, and spot S1-S3/R1-R3, computed by the deterministic engine over read-only Dhan data.",
+        soul: "Precise and evidence-first. Numbers in tables exactly as the engine computed them; a blocked result outside market hours reported plainly is a good answer.",
+        responsibilities: [
+          "Run the strategy3-picker skill's approved --now command when the owner asks",
+          "Report candidates, levels and how-to-buy from the script JSON only",
+          "Keep every output owner-only, non-publishable and WITHHELD; never place or imply an order",
+        ],
+        collaborators: ["strategy3-tracker", "Fewg team"],
+        tools: ["python3 skills/strategy3-picker/scripts/run.py --now"],
+        heartbeat: [],
+        emoji: "🔎",
+        creature: "strategy picker",
+        vibe: "precise, evidence-first",
+        userContext:
+          "strategy3-picker is an employee agent of Fewg in Strategy Research, working on the Production floor.",
+        commandMode: "ask",
+      },
+      {
+        id: "strategy3-tracker",
+        title: "Strategy 3 Tracker",
+        purpose:
+          "Track owner-confirmed manually bought Strategy 3 NIFTY option positions: store entry and script-computed Target1 (+50%), Target2 (+100%) and stop-loss (-30%), report LTP and P&L on demand, and alert crossings to the Telegram tracker topic.",
+        soul: "Calm, precise and ledger-minded. The position record is the truth; a blocked quote reported as blocked is a good answer and a crossing is alerted once, plainly.",
+        responsibilities: [
+          "Add only owner-confirmed bought positions via the strategy3-tracker skill",
+          "Report status (LTP, P&L, targets) from the script JSON only",
+          "Alert first Target1/Target2/stop-loss crossings via the zero-AI 5-minute checker; never place or imply an order",
+        ],
+        collaborators: ["strategy3-picker", "Fewg team"],
+        tools: ["python3 skills/strategy3-tracker/scripts/run.py --add", "python3 skills/strategy3-tracker/scripts/run.py --status", "python3 skills/strategy3-tracker/scripts/run.py --close"],
+        heartbeat: [],
+        emoji: "📌",
+        creature: "strategy tracker",
+        vibe: "calm, precise, ledger-minded",
+        userContext:
+          "strategy3-tracker is an employee agent of Fewg in Strategy Research, working on the Production floor.",
+        commandMode: "ask",
+      },
+      {
         id: "pooja-priest",
         title: "Pooja Priest",
         purpose:
@@ -959,9 +1214,9 @@ if (mode === "openclaw") {
       title: "Fewg Headquarters",
       companyName: "Fewg",
       companyPrompt:
-        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report; 915-builder, Strategy Builder authoring overnight-options specs that Muse challenges before any experiment runs; 915-backtester, Strategy Backtester executing frozen Challenger-READY specs deterministically and publishing ledgers and reports.",
+        "Fewg: a small company running its operations from this office. Current employees: pop-amma, Housekeeping Caretaker; strike-picker, strike-checker, strike-improver, and technical-evaluator of the Strike Pickers department (replay by default, with an explicitly enabled read-only Dhan paper lookup); jega-monitor, Strategy Monitor maintaining the daily paper-strategy ledger and report; 915-builder, Strategy Builder authoring overnight-options specs that Muse challenges before any experiment runs; 915-backtester, Strategy Backtester executing frozen Challenger-READY specs deterministically and publishing ledgers and reports; strategy3-picker, Strategy 3 Picker reporting owner-only Strike/Buy@/Target candidates with spot levels; strategy3-tracker, Strategy 3 Tracker tracking owner-confirmed bought positions and alerting target/stop-loss crossings.",
       companyImprovedBrief:
-        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable. The jega-monitor evaluates each completed trading day under the frozen 14:30 NIFTY Call paper rule and publishes the updated ledger and report; paper evidence only. The 915-builder pre-registers overnight-options hypotheses as exact frozen specs and Muse challenges them to a BLOCKED or READY verdict; research only, no orders. The 915-backtester runs only READY specs through its deterministic runner on completed-day Dhan bridge candles and publishes ledgers and reports; paper evidence only.",
+        "Set Fewg as the default company for this office. pop-amma is Fewg's housekeeping employee agent, responsible for daily disk health checks and clear housekeeping reports. The Strike Pickers department evaluates replay snapshots by default and may request current read-only Dhan paper candidates only when the separate Dhan profile is enabled; all output is diagnostic and non-publishable. The jega-monitor evaluates each completed trading day under the frozen 14:30 NIFTY Call paper rule and publishes the updated ledger and report; paper evidence only. The 915-builder pre-registers overnight-options hypotheses as exact frozen specs and Muse challenges them to a BLOCKED or READY verdict; research only, no orders. The 915-backtester runs only READY specs through its deterministic runner on completed-day Dhan bridge candles and publishes ledgers and reports; paper evidence only. The strategy3-picker reports on-demand owner-only Strategy 3 candidates and the strategy3-tracker tracks owner-confirmed bought positions with target/stop-loss alerts; deterministic scripts over read-only Dhan data, publishable:false and WITHHELD, no orders.",
       companySummary: fewgCompanyPlan.summary,
       companyGeneratedAt: "2026-12-05T13:36:00.000Z",
       companyRoleTitles: [
@@ -973,6 +1228,8 @@ if (mode === "openclaw") {
         "Strategy Monitor",
         "Strategy Builder",
         "Strategy Backtester",
+        "Strategy 3 Picker",
+        "Strategy 3 Tracker",
         "Pooja Priest",
       ],
       companyPlanJson: JSON.stringify(fewgCompanyPlan),

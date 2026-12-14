@@ -131,7 +131,7 @@ fi
 
 # 9. Default company identity: Fewg is the seeded company and
 # pop-amma is recorded as its housekeeping employee agent.
-if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Technical Evaluator","Strategy Monitor","Strategy Builder","Strategy Backtester","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","technical-evaluator","jega-monitor","915-builder","915-backtester","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (ids.includes("915-challenger")) process.exit(1); if ((o.companyRoleTitles||[]).includes("Strategy Challenger")) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
+if "${COMPOSE[@]}" exec -T fewg-claw3d node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("/data/openclaw/claw3d/settings.json","utf8")); const o=s.office?.["ws://fewg-openclaw:18789"]; const titles=["Housekeeping Caretaker","Strike Picker","Strike Checker","Strike Improver","Technical Evaluator","Strategy Monitor","Strategy Builder","Strategy Backtester","Strategy 3 Picker","Strategy 3 Tracker","Pooja Priest"]; if (!o || o.companyName!=="Fewg" || o.title!=="Fewg Headquarters" || !titles.every(t=>o.companyRoleTitles?.includes(t))) process.exit(1); const plan=JSON.parse(o.companyPlanJson); const ids=(plan.roles||[]).map(r=>r.id); if (!["pop-amma","strike-picker","strike-checker","strike-improver","technical-evaluator","jega-monitor","915-builder","915-backtester","strategy3-picker","strategy3-tracker","pooja-priest"].every(id=>ids.includes(id))) process.exit(1); if (ids.includes("915-challenger")) process.exit(1); if ((o.companyRoleTitles||[]).includes("Strategy Challenger")) process.exit(1); if (s.officeFloors?.production?.gatewayUrl!=="ws://fewg-openclaw:18789" || s.officeFloors?.production?.provider!=="openclaw") process.exit(1); if (s.officeFloors?.strike || s.officeFloors?.pooja || s.officeFloors?.housekeeping) process.exit(1); const av=s.avatars?.["ws://fewg-openclaw:18789"]?.["pooja-priest"]; if (!av || av.clothing?.topColor!=="#f5f5f4" || av.hair?.style!=="short" || av.accessories?.hatStyle!=="none") process.exit(1);' &&
    "${COMPOSE[@]}" exec -T fewg-openclaw sh -c 'grep -q "Employee agent of Fewg" /home/node/.openclaw/workspace-pop-amma/IDENTITY.md'; then
   pass "default company is Fewg with pop-amma and Strike department roles; Production floor bound, retired floors absent"
 else
@@ -189,12 +189,14 @@ if contains "$agents_json" '"strike-picker"' &&
    contains "$agents_json" '"jega-monitor"' &&
    contains "$agents_json" '"915-builder"' &&
    contains "$agents_json" '"915-backtester"' &&
+   contains "$agents_json" '"strategy3-picker"' &&
+   contains "$agents_json" '"strategy3-tracker"' &&
    ! contains "$agents_json" '"915-challenger"' &&
    contains "$agents_json" '"pooja-priest"' &&
    contains "$agents_json" '"pop-amma"'; then
-  pass "gateway agents list includes the four Strike agents, jega-monitor, 915-builder, 915-backtester and pooja-priest (915-challenger retired)"
+  pass "gateway agents list includes the four Strike agents, jega-monitor, 915-builder, 915-backtester, strategy3-picker, strategy3-tracker and pooja-priest (915-challenger retired)"
 else
-  fail "gateway agents list does not include all Strike agents, jega-monitor, 915-builder, 915-backtester and pooja-priest, or retired 915-challenger is still listed"
+  fail "gateway agents list does not include all Strike agents, jega-monitor, 915-builder, 915-backtester, strategy3 agents and pooja-priest, or retired 915-challenger is still listed"
 fi
 
 # 12. Strike workspace files seeded (recursive copy proof). The
@@ -381,10 +383,11 @@ chant_cron="$("${COMPOSE[@]}" exec -T fewg-openclaw node openclaw.mjs cron list 
 chant_count="$(printf '%s' "$chant_cron" | grep -o '"name": "pooja priest hanuman chant"' | wc -l)"
 disk_count="$(printf '%s' "$chant_cron" | grep -o '"name": "pop-amma daily disk check"' | wc -l)"
 jega_count="$(printf '%s' "$chant_cron" | grep -o '"name": "jega-monitor daily strategy check"' | wc -l)"
-if [ "$chant_count" -eq 1 ] && [ "$disk_count" -eq 1 ] && [ "$jega_count" -eq 1 ]; then
-  pass "exactly one pooja chant cron, one pop-amma disk cron and one jega-monitor strategy cron (no deploy duplicates)"
+tracker_count="$(printf '%s' "$chant_cron" | grep -o '"name": "strategy3-tracker alert check"' | wc -l)"
+if [ "$chant_count" -eq 1 ] && [ "$disk_count" -eq 1 ] && [ "$jega_count" -eq 1 ] && [ "$tracker_count" -eq 1 ]; then
+  pass "exactly one pooja chant cron, one pop-amma disk cron, one jega-monitor strategy cron and one strategy3-tracker alert cron (no deploy duplicates)"
 else
-  fail "cron duplicates: pooja chant x$chant_count, pop-amma disk x$disk_count, jega-monitor strategy x$jega_count (expected 1 each)"
+  fail "cron duplicates: pooja chant x$chant_count, pop-amma disk x$disk_count, jega-monitor strategy x$jega_count, strategy3-tracker alert x$tracker_count (expected 1 each)"
 fi
 if contains "$chant_cron" "pooja priest hanuman chant" &&
    "${COMPOSE[@]}" exec -T fewg-openclaw node /home/node/.openclaw/scripts/pooja-chant.mjs >/dev/null 2>&1 &&
@@ -593,6 +596,89 @@ case "$bt_check" in
 esac
 if contains "$bt_check" "PRIVATE KEY"; then
   fail "915-backtester --check output leaked key material"
+fi
+
+# 23. Strategy 3 picker + tracker (Strategy Research): narrow
+# registration (pop-amma exec pattern, one-key skills allowlists),
+# exact runner approvals, seeded workspaces, and Telegram topic
+# bindings exactly when the FEWG_TELEGRAM_STRATEGY3_* ids are set in
+# the deploy .env (absent cleanly when unset; group access owner-only
+# allowlist, never open, never "*").
+# shellcheck disable=SC2016
+if "${COMPOSE[@]}" exec -T \
+    -e "FEWG_TELEGRAM_STRATEGY3_GROUP_ID=${FEWG_TELEGRAM_STRATEGY3_GROUP_ID:-}" \
+    -e "FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID=${FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID:-}" \
+    -e "FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID=${FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID:-}" \
+    fewg-openclaw node -e '
+const fs = require("fs");
+const c = JSON.parse(fs.readFileSync("/home/node/.openclaw/openclaw.json", "utf8"));
+for (const id of ["strategy3-picker", "strategy3-tracker"]) {
+  const e = c.agents?.entries?.[id];
+  if (!e) process.exit(1);
+  if (e.workspace !== `/home/node/.openclaw/workspace-${id}`) process.exit(1);
+  if (e.agentDir !== `/home/node/.openclaw/agents/${id}/agent`) process.exit(1);
+  if (e.model?.primary !== "openai/gpt-6-luna") process.exit(1);
+  if (JSON.stringify(e.tools?.alsoAllow) !== JSON.stringify(["exec", "process", "session_status"])) process.exit(1);
+  const ex = e.tools?.exec;
+  if (ex?.security !== "allowlist" || ex?.ask !== "on-miss" || ex?.host !== "gateway") process.exit(1);
+  if (JSON.stringify(e.skills) !== JSON.stringify([id])) process.exit(1);
+}
+const a = JSON.parse(fs.readFileSync("/home/node/.openclaw/exec-approvals.json", "utf8"));
+const expect = {
+  "strategy3-picker": [
+    { pattern: "python3", argPattern: "^skills/strategy3-picker/scripts/run\\.py --now$" },
+  ],
+  "strategy3-tracker": [
+    { pattern: "python3", argPattern: "^skills/strategy3-tracker/scripts/run\\.py --add [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]+ (CE|PE) [0-9]+(\\.[0-9]{1,2})? [0-9]+$" },
+    { pattern: "python3", argPattern: "^skills/strategy3-tracker/scripts/run\\.py --status$" },
+    { pattern: "python3", argPattern: "^skills/strategy3-tracker/scripts/run\\.py --close( [0-9]+)?$" },
+    { pattern: "python3", argPattern: "^skills/strategy3-tracker/scripts/run\\.py --check-alerts$" },
+  ],
+};
+for (const [id, allowlist] of Object.entries(expect)) {
+  const ap = a.agents?.[id];
+  if (!ap || ap.security !== "allowlist" || ap.ask !== "on-miss") process.exit(1);
+  if (JSON.stringify(ap.allowlist || []) !== JSON.stringify(allowlist)) process.exit(1);
+}
+const group = process.env.FEWG_TELEGRAM_STRATEGY3_GROUP_ID || "";
+const pickerTopic = process.env.FEWG_TELEGRAM_STRATEGY3_PICKER_TOPIC_ID || "";
+const trackerTopic = process.env.FEWG_TELEGRAM_STRATEGY3_TRACKER_TOPIC_ID || "";
+const bound = (c.bindings || []).filter((b) => b.agentId?.startsWith("strategy3-"));
+if (group && pickerTopic && trackerTopic) {
+  const want = [
+    { agentId: "strategy3-picker",
+      match: { channel: "telegram", peer: { kind: "group", id: `${group}:topic:${pickerTopic}` } } },
+    { agentId: "strategy3-tracker",
+      match: { channel: "telegram", peer: { kind: "group", id: `${group}:topic:${trackerTopic}` } } },
+  ];
+  if (JSON.stringify(bound) !== JSON.stringify(want)) process.exit(1);
+  const t = c.channels?.telegram || {};
+  if (t.groupPolicy !== "allowlist") process.exit(1);
+  const owner = t.groupAllowFrom || [];
+  if (owner.some((entry) => String(entry).trim() === "*")) process.exit(1);
+  const g = (t.groups || {})[group];
+  if (!g || g.groupPolicy !== "allowlist" || g.requireMention !== false) process.exit(1);
+  if (JSON.stringify(g.allowFrom || []) !== JSON.stringify(owner)) process.exit(1);
+  for (const topic of [pickerTopic, trackerTopic]) {
+    const entry = (g.topics || {})[topic];
+    if (!entry || entry.requireMention !== false) process.exit(1);
+    if (JSON.stringify(entry.allowFrom || []) !== JSON.stringify(owner)) process.exit(1);
+  }
+} else if (bound.length !== 0) {
+  process.exit(1);
+}
+' && "${COMPOSE[@]}" exec -T fewg-openclaw sh -c '
+for id in strategy3-picker strategy3-tracker; do
+  ws="/home/node/.openclaw/workspace-$id"
+  test -f "$ws/IDENTITY.md" && test -f "$ws/AGENTS.md" && test -f "$ws/SOUL.md" &&
+  grep -q "Employee agent of Fewg" "$ws/IDENTITY.md" &&
+  grep -q "Strategy Research" "$ws/IDENTITY.md" &&
+  test -f "$ws/skills/$id/SKILL.md" && test -f "$ws/skills/$id/scripts/run.py" || exit 1
+done
+'; then
+  pass "strategy3-picker/tracker registered narrowly with exact approvals, seeded workspaces and topic bindings matching deploy env"
+else
+  fail "strategy3 registration, approvals, workspace or topic bindings are missing or widened"
 fi
 
 if [ "$FAILURES" -gt 0 ]; then
